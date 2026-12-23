@@ -1,0 +1,67 @@
+#!/bin/bash
+# Wabi · wifi menu in rofi (NetworkManager). Advanced: nmtui.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+
+bars() {   # signal 0-100 → ▂▄▆█
+    local s=$1
+    if   (( s >= 75 )); then echo "▂▄▆█"
+    elif (( s >= 50 )); then echo "▂▄▆ "
+    elif (( s >= 25 )); then echo "▂▄  "
+    else                     echo "▂   "
+    fi
+}
+
+state=$(nmcli -t radio wifi)
+current=$(nmcli -t -f ACTIVE,SSID dev wifi | awk -F: '$1=="yes"{print $2; exit}')
+
+options=(); kinds=(); names=()      # three parallel lists: what is shown, what it does, the network's name
+add() { options+=("$1"); kinds+=("$2"); names+=("$3"); }
+if [ "$state" = "enabled" ]; then
+    add "󰖪   $(t wifi.turn_off)" off ""
+    while IFS=: read -r inuse signal sec ssid; do
+        [ -z "$ssid" ] && continue
+        mark="  "; [ "$inuse" = "*" ] && mark="● "
+        lock=" "; [ -n "$sec" ] && [ "$sec" != "--" ] && lock="󰌾"
+        add "$(printf '%s%-28.28s %s %s' "$mark" "$ssid" "$(bars "$signal")" "$lock")" network "$ssid"
+    done < <(nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list --rescan no | sort -t: -k2 -nr | awk -F: '!seen[$4]++')
+else
+    add "󰖩   $(t wifi.turn_on)" on ""
+fi
+add "   $(t wifi.advanced)" advanced ""
+
+msg="$(heading "$(t wifi.title)"; dim_line "$(t wifi.connected_to "${current:-$(t wifi.none)}")")"
+chosen=$(printf '%s\n' "${options[@]}" | rofi -dmenu -no-custom -i -format i "${KEYS_LIST[@]}" -theme "$THEMES/list.rasi" -mesg "$msg")
+back_on_escape $?
+[ -z "$chosen" ] && exit 0
+
+case "${kinds[$chosen]}" in
+    off)      in_test && notify "$(t test.title)" "$(t wifi.test_off)" || nmcli radio wifi off; exit 0 ;;
+    on)       in_test && notify "$(t test.title)" "$(t wifi.test_on)" || nmcli radio wifi on; exit 0 ;;
+    advanced) exec foot -T "$(t wifi.advanced_title)" nmtui ;;
+esac
+
+ssid="${names[$chosen]}"
+
+if [ "$ssid" = "$current" ]; then
+    answer=$(printf '%s\n%s\n' "$(t wifi.disconnect)" "$(t wifi.forget)" | rofi -dmenu -no-custom -format i -theme "$THEMES/confirm.rasi" -mesg "$(heading "$ssid")")
+    [ -z "$answer" ] && exit 0
+    if in_test; then notify "$(t test.title)" "$(t wifi.test_action "$([ "$answer" = 0 ] && t wifi.disconnect || t wifi.forget)" "$ssid")"; exit 0; fi
+    case "$answer" in
+        0) nmcli connection down id "$ssid" ;;
+        1) nmcli connection delete id "$ssid" ;;
+    esac
+    exit 0
+fi
+
+if in_test; then
+    notify "$(t test.title)" "$(t wifi.test_connect "$ssid")"
+    exit 0
+fi
+
+if nmcli -t -f NAME connection show | grep -qx "$ssid"; then
+    nmcli connection up id "$ssid" && notify "$(t wifi.notify_title)" "$(t wifi.notify_connected "$ssid")"
+else
+    password=$(rofi -dmenu -password -theme "$THEMES/list.rasi" -mesg "$(heading "$(t wifi.password)"; dim_line "$ssid")" < /dev/null)
+    [ -z "$password" ] && exit 0
+    nmcli dev wifi connect "$ssid" password "$password" && notify "$(t wifi.notify_title)" "$(t wifi.notify_connected "$ssid")" || notify "$(t wifi.notify_title)" "$(t wifi.failed "$ssid")"
+fi

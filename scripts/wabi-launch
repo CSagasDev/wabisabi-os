@@ -1,0 +1,13 @@
+#!/bin/bash
+# Wabi · starts the Wabi session (Hyprland with Wabi's configuration). --autologin: it opens locked. The login screen runs it ("Wabi" in its list,
+# /usr/share/wayland-sessions/wabi.desktop); from a text terminal, scripts/wabi-start runs it after its checks.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+export WABI_SESSION=real
+# greetd's entering by itself (wabi-autologin): the session opens locked
+[ "$1" = --autologin ] && export WABI_LOCK_ON_START=1
+export WABI_ROOT="$P"
+ensure_user_files
+seed_user_config
+export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
+unset XDG_CONFIG_HOME
+exec start-hyprland -- --config "$P/config/hypr/hyprland.lua"

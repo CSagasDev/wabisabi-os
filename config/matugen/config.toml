@@ -1,0 +1,43 @@
+# Wabi · matugen: takes the palette from the wallpaper and fills in the templates.
+# The outputs go to @WABI_STATE@/colors (scripts/wabi-common fills both marks): never inside Wabi's folder.
+[config]
+
+[templates.rofi]
+input_path = "@WABI_ROOT@/config/matugen/templates/colors.rasi"
+output_path = "@WABI_STATE@/colors/rofi.rasi"
+
+[templates.hypr]
+input_path = "@WABI_ROOT@/config/matugen/templates/colors.lua"
+output_path = "@WABI_STATE@/colors/colors.lua"
+
+[templates.foot]
+input_path = "@WABI_ROOT@/config/matugen/templates/foot.ini"
+output_path = "@WABI_STATE@/colors/foot.ini"
+
+[templates.starship]
+input_path = "@WABI_ROOT@/config/matugen/templates/starship.toml"
+output_path = "@WABI_STATE@/colors/starship.toml"
+
+[templates.hyprlock]
+input_path = "@WABI_ROOT@/config/matugen/templates/hyprlock.conf"
+output_path = "@WABI_STATE@/colors/hyprlock.conf"
+
+[templates.gtk3]
+input_path = "@WABI_ROOT@/config/matugen/templates/gtk.css"
+output_path = "@WABI_STATE@/colors/gtk3.css"
+
+[templates.gtk4]
+input_path = "@WABI_ROOT@/config/matugen/templates/gtk.css"
+output_path = "@WABI_STATE@/colors/gtk4.css"
+
+[templates.claude]
+input_path = "@WABI_ROOT@/config/matugen/templates/claude.json"
+output_path = "@WABI_STATE@/colors/claude.json"
+
+[templates.quickshell]
+input_path = "@WABI_ROOT@/config/matugen/templates/colors.scss"
+output_path = "@WABI_STATE@/colors/colors.scss"
+
+[templates.qt6ct]
+input_path = "@WABI_ROOT@/config/matugen/templates/qt6ct.conf"
+output_path = "@WABI_STATE@/colors/qt6ct.conf"

@@ -1,0 +1,21 @@
+#!/bin/bash
+# WabiSabi OS · the version: three numbers, each from 0 to 9. After the 9 it goes back to 0 and the one before goes up:
+#   0.1.8 → 0.1.9 → 0.2.0      0.9.9 → 1.0.0
+# Usage: packaging/version             → the one now, with its name
+#        packaging/version fix     → the next one (a fix)
+#        packaging/version feature     → the next name (something new): 0.1.4 → 0.2.0
+set -e
+cd "$(dirname "$(readlink -f "$0")")/.."
+IFS=. read -r a b c < VERSION
+name() { awk -F'\t' -v v="$1.$2" '$1 == v { print $2 }' versions.tsv; }
+case "$1" in
+    "")      ;;
+    fix) c=$((c + 1)) ;;
+    feature) b=$((b + 1)); c=0 ;;
+    *)       sed -n '4,6p' "$0"; exit 1 ;;
+esac
+[ "$c" -gt 9 ] && { c=0; b=$((b + 1)); }
+[ "$b" -gt 9 ] && { b=0; a=$((a + 1)); }
+[ -n "$1" ] && echo "$a.$b.$c" > VERSION
+n=$(name "$a" "$b"); echo "$a.$b.$c${n:+ · $n}"
+[ -n "$n" ] || echo "$a.$b has no name in versions.tsv" >&2

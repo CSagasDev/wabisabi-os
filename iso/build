@@ -1,0 +1,22 @@
+#!/bin/bash
+# Wabi · builds the ISO: iso/profile (the recipe, read by mkarchiso) + the installer, its lists and our package.
+# Usage (as root, on an Arch with archiso): iso/build FOLDER_FOR_THE_ISO [WORK_FOLDER]
+# Before: cargo build --release in installer/ and makepkg in packaging/. Without root: testing/iso does it in a virtual machine.
+set -e
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+out="${1:?iso/build FOLDER_FOR_THE_ISO [WORK_FOLDER]}"; work="${2:-/var/tmp/wabi-iso}"
+[ "$(id -u)" = 0 ] || { echo "mkarchiso needs root (or use testing/iso)"; exit 1; }
+pkg=$(ls -t "$P"/packaging/wabisabi-shell-*.pkg.tar.zst | head -1)
+mkdir -p "$work" "$out"
+cp -a "$P/iso/profile" "$work/profile"
+root="$work/profile/airootfs"
+v=$("$P/packaging/version")                                   # "0.1.0 · Ensō"
+plain=$(sed 's/ō/o/g; s/ū/u/g; s/ · /-/' <<<"$v" | tr '[:upper:]' '[:lower:]')      # 0.1.0-enso, for the file's name
+sed -i "s|%WABI_VERSION%|$plain|" "$work/profile/profiledef.sh"
+sed -i "s|%WABI_VERSION%|$v|" "$work/profile/grub/theme/theme.txt"
+[ -f "$work/profile/grub/theme/wallpaper.jpg" ] || { echo "missing iso/profile/grub/theme/wallpaper.jpg (testing/iso makes it)"; exit 1; }
+install -Dm755 "$P/installer/target/release/wabi-installer" "$root/usr/local/bin/wabi-installer"
+install -Dm644 -t "$root/usr/share/wabi/packages" "$P"/packages/*.txt
+install -Dm644 -t "$root/usr/share/wabi/repo" "$pkg"
+chown -R root:root "$work/profile"
+mkarchiso -v -w "$work/work" -o "$out" "$work/profile"

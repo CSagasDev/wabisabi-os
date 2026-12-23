@@ -1,0 +1,58 @@
+#!/bin/bash
+# Wabi · Settings ▸ Date and time: each setting shows its current value; Enter or → opens its picker.
+# Saves in wabi.conf: week_start=monday…sunday and clock=24h|12h. The desktop applies them right away.
+# Keys: ← or Esc goes back (from the picker to this screen; from this screen to the Settings menu).
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+KEYS=(monday tuesday wednesday thursday friday saturday sunday)
+
+day_name() { local n; n=$(t "weekday.$(( $1 + 1 ))"); echo "${n^}"; }      # 0 = monday; first letter in capitals
+
+choose() {      # choose ROW "title" "note" options… → chosen row; 11/12 = back
+    local row="$1" title="$2" note="$3"; shift 3
+    printf '%s\n' "$@" | rofi -dmenu -no-custom -i -format i "${KEYS_LIST[@]}" -selected-row "$row" \
+        -theme "$THEMES/list.rasi" -mesg "$(heading "$title"; [ -n "$note" ] && dim_line "$note")"
+}
+
+main() {
+    local week clock i k week_name="$(day_name 0)" clock_text
+    week=$(setting week_start sunday); clock=$(setting clock 24h)
+    for k in "${!KEYS[@]}"; do [ "${KEYS[$k]}" = "$week" ] && week_name="$(day_name "$k")"; done
+    [ "$clock" = 12h ] && clock_text="$(t datetime.clock_12)" || clock_text="$(t datetime.clock_24)"
+    i=$(choose "${1:-0}" "$(t datetime.title)" "" \
+        "󰃭   $(t datetime.week_start)      $week_name  ›" \
+        "󰥔   $(t datetime.clock_format)      $clock_text  ›")
+    back_on_escape $?           # ← or Esc: to the Settings menu
+    [ -z "$i" ] && exit 0
+    case "$i" in 0) day ;; 1) format ;; esac
+}
+
+day() {
+    local week row=0 k ops=() i c
+    week=$(setting week_start sunday)
+    for k in "${!KEYS[@]}"; do
+        if [ "${KEYS[$k]}" = "$week" ]; then ops+=("󰃭   $(day_name "$k")   ● $(t common.current)"); row=$k; else ops+=("󰃭   $(day_name "$k")"); fi
+    done
+    i=$(choose "$row" "$(t datetime.week_start)" "$(t datetime.week_hint)" "${ops[@]}"); c=$?
+    if [ "$c" = 11 ] || [ "$c" = 12 ]; then exec "$0" main 0; fi
+    [ -z "$i" ] && exit 0
+    "$P/scripts/wabi-set" week_start "${KEYS[$i]}" >/dev/null
+    exec "$0" main 0
+}
+
+format() {
+    local clock row=0 i c ops
+    clock=$(setting clock 24h); [ "$clock" = 12h ] && row=1
+    ops=("󰥔   $(t datetime.clock_24)      15:45" "󰥔   $(t datetime.clock_12)      $(t datetime.sample_12)")
+    ops[$row]="${ops[$row]}   ● $(t common.current)"
+    i=$(choose "$row" "$(t datetime.clock_format)" "$(t datetime.clock_hint)" "${ops[@]}"); c=$?
+    if [ "$c" = 11 ] || [ "$c" = 12 ]; then exec "$0" main 1; fi
+    [ -z "$i" ] && exit 0
+    "$P/scripts/wabi-set" clock "$([ "$i" = 1 ] && echo 12h || echo 24h)" >/dev/null
+    exec "$0" main 1
+}
+
+case "$1" in
+    ""|main) main "$2" ;;
+    day)     day ;;
+    format)  format ;;
+esac

@@ -1,0 +1,45 @@
+#!/bin/bash
+# Wabi · install and remove apps (like Omarchy's "Install", but our own).
+# Usage: wabi-install pacman|flatpak|aur|remove
+# Opens a terminal with a searchable list (fzf): Tab marks several, Enter installs.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+kind="${1:-pacman}"
+
+# first call: open the terminal and run this same script inside
+if [ "$2" != "--inside" ]; then
+    exec foot -T "Wabi · $kind" "$0" "$kind" --inside
+fi
+
+run() {   # $1 = the real command; in test mode it is only shown
+    if in_test; then
+        echo; echo "  $(t install.test_notice)"; echo "  $1"; echo
+    else
+        eval "$1"
+    fi
+    read -rsn1 -p "  $(t install.done)"
+}
+
+help="$(t install.help)"
+case "$kind" in
+    pacman)
+        sel=$(pacman -Slq | fzf --multi --header "$(t install.header_pacman) · $help" \
+            --preview 'pacman -Si {1}' --preview-window 'down:60%:wrap') || exit 0
+        run "sudo pacman -S --needed $(echo $sel)" ;;
+    aur)
+        command -v yay >/dev/null || { echo "$(t install.no_yay)"; read -rsn1; exit 0; }
+        echo "  $(t install.aur_warning)"; echo
+        sel=$(yay -Slqa | fzf --multi --header "$(t install.header_aur) · $help" \
+            --preview 'yay -Siia {1}' --preview-window 'down:60%:wrap' \
+            --bind 'alt-r:change-preview:yay -Gp {1}') || exit 0
+        run "yay -S $(echo $sel)" ;;
+    flatpak)
+        command -v flatpak >/dev/null || { echo "  $(t install.no_flatpak)"; read -rsn1; exit 0; }
+        sel=$(flatpak remote-ls flathub --app --columns=application,name | fzf --multi \
+            --header "Flathub · $help" --preview 'flatpak remote-info flathub {1}' \
+            --preview-window 'down:60%:wrap' | awk '{print $1}') || exit 0
+        run "flatpak install -y flathub $(echo $sel)" ;;
+    remove)
+        sel=$(pacman -Qqe | fzf --multi --header "$(t install.header_remove) · $help" \
+            --preview 'pacman -Qi {1}' --preview-window 'down:60%:wrap') || exit 0
+        run "sudo pacman -Rns $(echo $sel)" ;;
+esac

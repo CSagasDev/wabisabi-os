@@ -1,0 +1,55 @@
+# A machine that already has Wabi (encrypted) and Windows: option 4, reinstall keeping /home.
+cpu = "intel"
+cpu_name = "Intel Core i7-1255U"
+wifi = true
+bluetooth = true
+laptop = true
+ram_mib = 16384
+uefi = true
+
+[[gpus]]
+vendor = "8086"
+device = "46a6"
+
+[[disks]]
+path = "/dev/nvme0n1"
+model = "WDC PC SN530"
+gib = 953
+table = "gpt"
+
+  [[disks.partitions]]
+  path = "/dev/nvme0n1p1"
+  start_mib = 1
+  mib = 260
+  fstype = "vfat"
+  gpt_type = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+  gpt_label = "EFI system partition"
+
+  [[disks.partitions]]
+  path = "/dev/nvme0n1p2"
+  start_mib = 261
+  mib = 16
+  gpt_type = "e3c9e316-0b5c-4db8-817d-f92df00215ae"
+
+  [[disks.partitions]]
+  path = "/dev/nvme0n1p3"
+  start_mib = 277
+  mib = 300000
+  fstype = "ntfs"
+  label = "Windows"
+  gpt_type = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
+
+  [[disks.partitions]]
+  path = "/dev/nvme0n1p5"
+  start_mib = 301000
+  mib = 2048
+  fstype = "vfat"
+  gpt_type = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+  gpt_label = "WABI-EFI"
+
+  [[disks.partitions]]
+  path = "/dev/nvme0n1p6"
+  start_mib = 303048
+  mib = 400000
+  fstype = "crypto_LUKS"
+  gpt_label = "WABI"

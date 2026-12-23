@@ -1,0 +1,5 @@
+#!/bin/bash
+# Wabi · date in the Wabi language (i18n/), without needing the system "locale" to be generated.
+# Example (es): "martes, 24 de noviembre"   (en): "Tuesday, November 24"
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+t date.format "$(t "weekday.$(date +%u)")" "$((10#$(date +%d)))" "$(t "month.$((10#$(date +%m)))")"; echo

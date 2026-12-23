@@ -1,0 +1,15 @@
+#!/bin/bash
+# Wabi · greeting or farewell depending on the time of day.
+# Usage: wabi-greeting greeting|farewell [name]
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+kind="${1:-greeting}"
+name="${2:-$USER}"
+h=$((10#$(date +%H)))
+
+if   (( h < 6 ));  then slot=early
+elif (( h < 12 )); then slot=morning
+elif (( h < 19 )); then slot=afternoon
+else                    slot=evening
+fi
+
+t "$kind.$slot" "$name"; echo

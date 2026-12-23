@@ -1,0 +1,8 @@
+#!/bin/bash
+# Wabi · brightness keys: raise or lower the brightness of the monitor with focus (laptop by backlight,
+# external monitor by DDC/CI with ddcutil). The desktop does it (IPC "brightness"), and also shows the
+# indicator; if the desktop is not running, at least the laptop with brightnessctl.
+# Usage: wabi-brightness up|down
+P="$(dirname "$(dirname "$(readlink -f "$0")")")"   # no wabi-common: with the key held it gets called many times
+case "$1" in up) s=+ ;; down) s=- ;; *) echo "usage: wabi-brightness up|down"; exit 1 ;; esac
+qs -p "$P/config/quickshell/shell.qml" ipc call brightness "$1" >/dev/null 2>&1 || brightnessctl -q set "5%$s"

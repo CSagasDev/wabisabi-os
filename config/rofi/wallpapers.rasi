@@ -1,0 +1,34 @@
+/* Wabi · wallpaper picker: grid of thumbnails. */
+@import "card.rasi"
+
+window {
+    width: 860px;
+}
+
+mainbox {
+    children: [ message, listview ];
+}
+
+listview {
+    columns: 3;
+    lines: 2;
+    spacing: 12px;
+    flow: horizontal;
+}
+
+element {
+    orientation: vertical;
+    children: [ element-icon, element-text ];
+    padding: 8px;
+    spacing: 6px;
+}
+
+element-icon {
+    size: 220px;
+    border-radius: 8px;
+    background-color: transparent;
+}
+
+element-text {
+    horizontal-align: 0.5;
+}

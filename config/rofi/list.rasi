@@ -1,0 +1,36 @@
+/* Wabi · card with a vertical list (wifi, menus). */
+@import "card.rasi"
+
+window {
+    width: 480px;
+}
+
+mainbox {
+    children: [ message, inputbar, listview ];
+}
+
+inputbar {
+    children: [ entry ];
+    background-color: @container;
+    border: 1px;
+    border-color: @container-high;
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+
+entry {
+    placeholder-color: @outline;
+    background-color: transparent;
+    text-color: @text;
+}
+
+listview {
+    lines: 10;
+    fixed-height: false;    /* fits the options: short submenus leave no gaps */
+    columns: 1;
+    spacing: 6px;
+}
+
+element-text {
+    horizontal-align: 0;
+}

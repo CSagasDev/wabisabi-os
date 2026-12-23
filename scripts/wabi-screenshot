@@ -1,0 +1,23 @@
+#!/bin/bash
+# Wabi · screenshot: a region, a window or the whole screen; it is saved and copied at once (nothing opens).
+# Usage: wabi-screenshot region|window|screen
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# folder and file name in the Wabi language: Pictures/Capturas de pantalla (es) or Pictures/Screenshots (en)
+dir="$(user_dir PICTURES Pictures)/$(t screenshot.folder)"
+mkdir -p "$dir"
+file="$dir/$(t screenshot.prefix)-$(date +%F_%H-%M-%S).png"
+
+mode=region; [ "$1" = "screen" ] && mode=output; [ "$1" = "window" ] && mode=window
+# straight away: saved and on the clipboard (nothing opens; to draw on it, open it with wabiview)
+hyprshot -m "$mode" --raw > "$file" 2>/dev/null
+if [ ! -s "$file" ]; then rm -f "$file"; exit 0; fi        # Esc while choosing: nothing taken
+wl-copy --type image/png < "$file"
+# the notice brings "Edit": only if it is clicked, the picture opens in wabiview's editor (it waits in the background)
+VIEWER="$P/apps/wabiview/target/release/wabiview"
+[ -x "$VIEWER" ] || VIEWER="$(command -v wabiview)"                 # installed
+if [ -x "$VIEWER" ]; then
+    act=$(notify-send -a Wabi -t 8000 -i "$file" --action=edit="$(t screenshot.edit)" "$(t screenshot.title)" "$(t screenshot.saved "$file")")
+    [ "$act" = edit ] && setsid -f env -u XDG_CONFIG_HOME "$VIEWER" "$file" --edit >/dev/null 2>&1 < /dev/null
+else
+    notify-send -a Wabi -t 5000 -i "$file" "$(t screenshot.title)" "$(t screenshot.saved "$file")"
+fi

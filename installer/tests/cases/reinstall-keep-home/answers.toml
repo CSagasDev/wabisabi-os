@@ -1,0 +1,19 @@
+# Case 3: reinstall keeping files (encrypted install detected), with Windows next to it.
+language = "es_GT.UTF-8"
+keyboard = "la-latin1"
+
+[disk]
+mode = "reinstall"
+
+[user]
+name = "maria"
+password = "contrasena-de-prueba"
+encrypt = true
+
+[system]
+timezone = "America/Guatemala"
+hostname = "wabi"
+
+[software]
+browsers = ["brave"]
+hibernate = true

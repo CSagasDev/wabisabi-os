@@ -1,0 +1,6 @@
+#!/bin/bash
+# Wabi · app launcher (rofi). Goes through wabi-common to close a stuck rofi before opening.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# the Quickshell desktop running: its window (config/quickshell/Launcher.qml); if not, rofi below
+if pgrep -x qs >/dev/null && qs -p "$P/config/quickshell/shell.qml" ipc call launcher apps >/dev/null 2>&1; then exit 0; fi
+rofi -show drun -display-drun "$(t launcher.apps)" -display-window "$(t launcher.windows)" -display-run "$(t launcher.run)" "$@"

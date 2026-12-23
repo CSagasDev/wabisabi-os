@@ -1,0 +1,43 @@
+# Wabi · what the package does when it is installed (pacman runs it as administrator).
+# It turns on what Wabi needs, but never against what the computer already uses, and only the first time: an update
+# does not turn back on what the user turned off. Its messages follow the system's language (Spanish or English).
+
+_wabi_say() { case "${LANG:-}" in es*) echo "$1" ;; *) echo "$2" ;; esac; }
+_wabi_on() { systemctl enable --now "$@" >/dev/null 2>&1 && echo "  ✓ $*"; }
+_wabi_any_enabled() { local u; for u in "$@"; do systemctl is-enabled -q "$u" 2>/dev/null && return 0; done; return 1; }
+
+# the key our packages are signed with (packaging/keyring): pacman takes from the store only what carries it
+_wabi_trust() { pacman-key -l >/dev/null 2>&1 && pacman-key --populate wabisabi >/dev/null 2>&1 || :; }
+
+post_install() {
+    _wabi_trust
+    _wabi_say ":: Wabi: prendiendo lo que necesita" ":: Wabi: turning on what it needs"
+    _wabi_on bluetooth.service
+    # performance profiles (Saving · Balanced · Performance), unless another power tool is in charge
+    if _wabi_any_enabled tlp.service auto-cpufreq.service; then
+        _wabi_say "  · perfiles de energía: no (TLP o auto-cpufreq ya manejan la energía)" \
+                  "  · performance profiles: no (TLP or auto-cpufreq already manage the power)"
+    else
+        _wabi_on power-profiles-daemon.service
+    fi
+    # the network: NetworkManager only if nothing else manages it (turning that one off now would cut the download)
+    if _wabi_any_enabled NetworkManager.service; then :
+    elif _wabi_any_enabled systemd-networkd.service iwd.service connman.service netctl.service; then
+        _wabi_say "  · red: la maneja otro programa; el panel de red de Wabi necesita NetworkManager" \
+                  "  · network: another program manages it; Wabi's network panel needs NetworkManager"
+    else
+        _wabi_on NetworkManager.service
+    fi
+    # sound, for every user
+    systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 && echo "  ✓ pipewire"
+    _wabi_say ":: Para entrar directo a Wabi al prender (abre bloqueado):  sudo wabi-autologin on" \
+              ":: To enter straight into Wabi at power on (it opens locked):  sudo wabi-autologin on"
+    _wabi_say "   O desde una terminal de texto:  wabi-start" "   Or from a text terminal:  wabi-start"
+}
+
+# an update turns nothing on: it only says when it shows
+post_upgrade() {
+    _wabi_trust
+    _wabi_say ":: Wabi actualizado. Reinicia, o sal y vuelve a entrar, para verlo." \
+              ":: Wabi updated. Restart, or leave and enter again, to see it."
+}

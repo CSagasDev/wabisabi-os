@@ -1,0 +1,41 @@
+#!/bin/bash
+# WabiSabi OS · Arch's official ISO, which testing/iso and testing/installer need, and the developer's computer as the repo of
+# packages for the virtual machines, so Update works in them like it will from the online one.
+# Usage: testing/vm create    → downloads Arch's official ISO and checks its sum (once; ~/VMs/wabi)
+#        testing/vm repo      → serves the newest package for 8 hours. The first time, inside the machine:
+#                               curl 10.0.2.2:8000/w | sh      and from then on, Update in Wabi's menu
+#                               (10.0.2.2 is this computer as the machine sees it; nobody else on the network reaches it)
+set -e
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+D="$HOME/VMs/wabi"
+ISO="$D/archlinux-x86_64.iso"
+MIRROR="https://geo.mirror.pkgbuild.com/iso/latest"
+
+case "$1" in
+    create)
+        mkdir -p "$D"
+        [ -f "$ISO" ] || { echo "Downloading Arch's official ISO (~1.3 GB)…"; curl -L --fail -o "$ISO.part" "$MIRROR/archlinux-x86_64.iso" && mv "$ISO.part" "$ISO"; }
+        want=$(curl -sL --fail "$MIRROR/sha256sums.txt" | awk '/archlinux-x86_64.iso$/ {print $1}')
+        [ -n "$want" ] && [ "$want" = "$(sha256sum "$ISO" | cut -d' ' -f1)" ] || { echo "It is not the current official ISO: delete $ISO and run this again."; exit 1; }
+        echo "Ready: $ISO" ;;
+    repo)
+        pkg=$(ls -t "$P"/packaging/wabisabi-shell-*.pkg.tar.zst 2>/dev/null | head -1)
+        [ -n "$pkg" ] || { echo "No package: cd packaging && makepkg --nodeps -f"; exit 1; }
+        mkdir -p "$D/repo"; rm -f "$D/repo"/wabi.db* "$D/repo"/wabi.files* "$D/repo"/*.pkg.tar.zst
+        cp "$pkg" "$D/repo/"; repo-add -q "$D/repo/wabi.db.tar.gz" "$D/repo/$(basename "$pkg")" >/dev/null
+        cat > "$D/repo/w" <<'SCRIPT'
+#!/bin/sh
+set -e
+grep -q '^\[wabi\]' /etc/pacman.conf ||
+    printf '\n# Wabi: the developer'"'"'s computer, while testing in the virtual machine\n[wabi]\nSigLevel = Optional TrustAll\nServer = http://10.0.2.2:8000\n' | sudo tee -a /etc/pacman.conf >/dev/null
+sudo pacman -Syu --noconfirm --needed wabisabi-shell
+echo; echo "Listo / Done: Actualizar / Update, en el menú / in the menu."
+SCRIPT
+        for d in /proc/[0-9]*; do       # one that was already serving: stopped by its PID (only this exact one)
+            [ "$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)" = "python3 -m http.server 8000 --bind 127.0.0.1 --directory $D/repo " ] && kill "${d#/proc/}"
+        done
+        sleep 0.3
+        setsid -f timeout 28800 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$D/repo" >/dev/null 2>&1 < /dev/null
+        echo "Serving $(basename "$pkg") for 8 hours. The first time, in the machine:  curl 10.0.2.2:8000/w | sh" ;;
+    *) sed -n '4,8p' "$0" ;;
+esac

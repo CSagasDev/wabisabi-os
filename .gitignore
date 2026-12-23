@@ -1,0 +1,28 @@
+# built
+target/
+packaging/src/
+packaging/pkg/
+packaging/wabisabi-shell/
+*.pkg.tar.zst
+*.log
+*.tmp
+# the developer's own notes and agents
+.claude/
+# the ISO's menu picture: testing/iso makes it
+iso/profile/grub/theme/wallpaper.jpg
+# what the test mode writes (XDG_CONFIG_HOME = config/) and what matugen generates
+config/dconf/
+config/fcitx/
+config/pulse/
+config/BraveSoftware/
+config/claude/
+config/starship.toml
+config/fish/fish_variables
+config/gtk-*/colors.css
+config/foot/colors.ini
+config/rofi/colors.rasi
+config/qt6ct/colors/
+config/wabi/theme.json
+config/wabi/wabi.conf
+config/wabi/displays.tsv
+config/wabi/current-wallpaper

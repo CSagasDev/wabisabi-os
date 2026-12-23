@@ -1,0 +1,1 @@
+font*.pf2: AdwaitaMono Nerd Font (SIL Open Font License 1.1), converted with grub-mkfont.

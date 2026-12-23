@@ -1,0 +1,13 @@
+# WabiSabi OS · what the installer takes from Arch's official repos.
+# The desktop is NOT here: the package wabisabi-shell brings it with everything it needs (packaging/PKGBUILD).
+# the base of the system (the kernel and Limine: cachyos.txt)
+base linux-firmware sudo zram-generator btrfs-progs mkinitcpio snapper snap-pac base-devel git
+# the terminal and the basics
+# micro: for the system's files, or if the desktop does not open · fzf: the list to install programs (wabi-install)
+# mpv: videos, until there is a player of our own
+fish bash micro 7zip fzf fastfetch btop ufw flatpak mpv
+# ddcutil: brightness of external displays over DDC/CI; it brings its udev rule (permission for the session's user) and
+# loads i2c-dev at boot: no i2c group and no sudo needed. qt6ct: the wallpaper's colors in Qt apps
+ddcutil qt6ct
+# fonts (noto-fonts-cjk NOT: whoever needs Chinese, Japanese or Korean installs it)
+adwaita-fonts noto-fonts noto-fonts-emoji

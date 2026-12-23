@@ -1,0 +1,9 @@
+#!/bin/bash
+# Wabi · the file manager (Super+E): wabifiles, Wabi's own (apps/wabifiles), opened in a folder if one is given.
+# Not built yet (or without its binary): yazi in the terminal, as before.
+# Usage: wabi-files [FOLDER]
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+BIN="$P/apps/wabifiles/target/release/wabifiles"
+[ -x "$BIN" ] || BIN="$(command -v wabifiles)"                      # installed
+if [ -x "$BIN" ]; then exec env -u XDG_CONFIG_HOME "$BIN" "$@"; fi
+exec foot yazi "${1:-$HOME}"

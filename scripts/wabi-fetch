@@ -1,0 +1,17 @@
+#!/bin/bash
+# Wabi · fastfetch that adapts to the window size (it measures before drawing).
+# The labels in config/fastfetch/*.jsonc are @fetch.xxx@ tokens, filled in with the texts of the Wabi language.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+D="$P/config/fastfetch"
+width=$(tput cols); height=$(tput lines)
+if   (( width >= 80 && height >= 26 )); then layout=wide
+elif (( width >= 45 && height >= 18 )); then layout=medium
+else                                         layout=narrow
+fi
+args=()
+for key in "${!_T[@]}"; do
+    [[ "$key" == fetch.* ]] && args+=(-e "s|@$key@|${_T[$key]//|/\\|}|g")
+done
+RUN="${XDG_RUNTIME_DIR:-/tmp}/wabi"; mkdir -p "$RUN"
+sed "${args[@]}" -e "s|@WABI_ROOT@|$P|g" -e "s|@WABI_VERSION@|$(wabi_version)|g" "$D/$layout.jsonc" > "$RUN/fetch.jsonc"
+exec fastfetch -c "$RUN/fetch.jsonc"

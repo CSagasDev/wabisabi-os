@@ -1,0 +1,79 @@
+#!/bin/bash
+# Wabi · the boot menu (Limine) with the desktop's look: the wallpaper very blurred, its colors and Wabi's letters.
+# Two halves, because /boot belongs to root:
+#   wabi-boot-theme make           (the user, every time the wallpaper or the colors change) → $WABI_STATE/boot
+#   wabi-boot-theme apply USER     (root: wabi-boot-theme@USER.path runs it when that folder changes) → /boot
+#   wabi-boot-theme factory        (root, the installer) → /boot with the factory's wallpaper and colors
+# It only writes its own lines at the top of limine.conf: the systems in the menu and the waiting time are not touched.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+BOOT="${WABI_BOOT:-/boot}"        # another folder: for tests
+
+color_in() { sed -n "s/^\$$1: #\([0-9a-fA-F]\{6\}\);.*/\1/p" "$2" | head -n1; }
+
+make_theme() {        # make_theme WALLPAPER COLORS.SCSS FOLDER
+    local dir="$3" surface; mkdir -p "$dir"
+    surface=$(color_in surface "$2"); surface=${surface:-12140d}
+    # small, blurred and enlarged again: the same look as blurring it big, in a moment
+    magick "$1[0]" -auto-orient -resize 480x270^ -gravity center -extent 480x270 -blur 0x9 \
+        -fill "#$surface" -colorize 55 -resize 1920x1080! -quality 88 "$dir/wallpaper.jpg.new" 2>/dev/null || return 1
+    # the last one to be written, "colors", is the one the service watches: with nothing new it is not written, nor /boot
+    for name in primary surface text text_dim container_high; do echo "$name=$(color_in "$name" "$2")"; done > "$dir/colors.new"
+    if cmp -s "$dir/wallpaper.jpg.new" "$dir/wallpaper.jpg" && cmp -s "$dir/colors.new" "$dir/colors"; then rm -f "$dir"/*.new; return 0; fi
+    mv "$dir/wallpaper.jpg.new" "$dir/wallpaper.jpg"; mv "$dir/colors.new" "$dir/colors"
+}
+
+apply_theme() {       # apply_theme FOLDER [USER] : what the user left there is read as the user and checked, never trusted
+    local dir="$1" as=() primary surface text text_dim container_high name value rows scale conf="$BOOT/limine.conf"
+    [ -f "$conf" ] || return 0                         # another boot loader
+    [ -n "$2" ] && as=(runuser -u "$2" --)
+    while IFS='=' read -r name value; do
+        [[ "$name" =~ ^(primary|surface|text|text_dim|container_high)$ && "$value" =~ ^[0-9a-fA-F]{6}$ ]] && printf -v "$name" %s "$value"
+    done < <("${as[@]}" head -c 1000 "$dir/colors" 2>/dev/null)
+    primary=${primary:-b8d084} surface=${surface:-12140d} text=${text:-e3e3d7} text_dim=${text_dim:-c6c8b9} container_high=${container_high:-292b23}
+    "${as[@]}" head -c 8000000 "$dir/wallpaper.jpg" > "$BOOT/wabi-wallpaper.new" 2>/dev/null
+    if [ "$(head -c 3 "$BOOT/wabi-wallpaper.new" | od -An -tx1 | tr -d ' ')" = ffd8ff ]; then mv "$BOOT/wabi-wallpaper.new" "$BOOT/wabi-wallpaper.jpg"; else rm -f "$BOOT/wabi-wallpaper.new"; fi
+    cmp -s "$P/config/limine/font.bin" "$BOOT/wabi-font.bin" || cp "$P/config/limine/font.bin" "$BOOT/wabi-font.bin"
+    # letters: Limine's are 8x16 dots; twice that on a normal screen, more on one with many dots
+    rows=$(cut -d, -f2 /sys/class/graphics/fb0/virtual_size 2>/dev/null)
+    scale=2x2; [ "${rows:-1080}" -ge 1400 ] && scale=3x3; [ "${rows:-1080}" -ge 2100 ] && scale=4x4
+    {
+        cat <<CONF
+interface_branding: WabiSabi OS
+interface_branding_colour: $primary
+interface_help_hidden: yes
+interface_help_colour: $text_dim
+wallpaper: boot():/wabi-wallpaper.jpg
+wallpaper_style: stretched
+backdrop: $surface
+term_font: boot():/wabi-font.bin
+term_font_size: 8x16
+term_font_scale: $scale
+term_palette: $surface;ffb4ab;$primary;$primary;$text_dim;$primary;$primary;$text
+term_palette_bright: $container_high;ffb4ab;$primary;$primary;$text;$primary;$primary;$text
+term_background: ff$surface
+term_foreground: $text
+term_background_bright: $container_high
+term_foreground_bright: $text
+term_margin: 0
+term_margin_gradient: 0
+CONF
+        # the rest of the file as it was, without the lines above from the last time
+        awk '/^\// { menu = 1 } menu || !/^(interface_(branding|help)[a-z_]*|wallpaper(_style)?|backdrop|term_[a-z_]+):/' "$conf"
+    } > "$conf.wabi" && mv "$conf.wabi" "$conf"
+}
+
+case "$1" in
+    picture) make_theme "$(factory_wallpaper)" "$P/config/quickshell/colors.scss" "$2" ;;      # only the picture, in a folder: for the ISO's menu
+    make)    [ -f "$WABI_STATE/current-wallpaper" ] && make_theme "$(readlink -f "$WABI_STATE/current-wallpaper")" "$_COL" "$WABI_STATE/boot" ;;
+    apply)   [[ "$2" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
+             home=$(getent passwd "$2" | cut -d: -f6); [ -n "$home" ] || exit 1
+             apply_theme "$home/.local/state/wabi/boot" "$2" ;;
+    factory) tmp=$(mktemp -d); first="$(factory_wallpaper)"
+             # its colors, asked to matugen without writing anything; if it cannot, the factory's
+             matugen image "$first" -m dark -t "$(color_scheme)" --source-color-index 0 --dry-run -j hex -q 2>/dev/null | jq -r '
+                 .colors | {primary, surface, text: .on_surface, text_dim: .on_surface_variant, container_high: .surface_container_high}
+                 | to_entries[] | "$\(.key): \(.value.dark.color);"' > "$tmp/colors.scss" 2>/dev/null
+             [ -s "$tmp/colors.scss" ] || cp "$P/config/quickshell/colors.scss" "$tmp/colors.scss"
+             make_theme "$first" "$tmp/colors.scss" "$tmp"; apply_theme "$tmp"; rm -rf "${tmp:?}" ;;
+    *)       sed -n '4,6p' "$0"; exit 1 ;;
+esac

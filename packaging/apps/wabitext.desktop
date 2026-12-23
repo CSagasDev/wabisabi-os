@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Text
+Name[es]=Texto
+Comment=Write and edit text
+Comment[es]=Escribir y editar texto
+Exec=wabitext %f
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;text/x-log;application/json;application/x-shellscript;application/toml;application/xml;text/css;text/csv;
+Terminal=false

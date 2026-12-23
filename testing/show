@@ -1,0 +1,50 @@
+#!/bin/bash
+# Wabi · tests straight in your Omarchy with the Quickshell desktop (test mode): shows something and measures its RAM.
+# Usage: testing/show bar                → the desktop: a bar on each monitor (stays up while we develop)
+#        testing/show panel NAME [MON]   → that panel (calendar, audio, bluetooth, wifi, battery, agents, notifications)
+#                                            on MON (a name like HDMI-A-1 or a Hyprland number; without it, the focused one);
+#                                            it closes by itself after a minute
+#        testing/show menu               → the menu (rofi); it closes after a minute if still open
+#        testing/show ram                → RAM of the desktop (qs)
+#        testing/show close              → removes everything (bar included)
+# In test mode (XDG_CONFIG_HOME of Wabi + WABI_TEST=1) the clicks only announce and notifications are samples.
+# Quickshell recovers by itself if a screen is reconnected: watching them is no longer needed.
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+export XDG_CONFIG_HOME="$P/config"
+Q="$P/config/quickshell/shell.qml"
+SECONDS_OPEN=60
+
+ours() {        # PID of Wabi's desktop (not Omarchy's Quickshell, which is called "quickshell")
+    local p
+    for p in $(pgrep -x qs); do tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF -- "$P/config/quickshell" && echo "$p"; done
+}
+ensure() {      # start it in test mode if it is not running, and wait for it to answer over IPC
+    [ -n "$(ours)" ] && return
+    "$P/scripts/wabi-desktop" test
+    for _ in $(seq 30); do qs -p "$Q" ipc show >/dev/null 2>&1 && return; sleep 0.2; done
+}
+monitor() {     # monitor name: the one asked for (name or Hyprland number) or the one with focus
+    if [[ "$1" =~ ^[0-9]+$ ]]; then hyprctl -j monitors | jq -r --argjson i "$1" '.[] | select(.id == $i) | .name'
+    elif [ -n "$1" ]; then echo "$1"
+    else hyprctl -j monitors | jq -r '.[] | select(.focused) | .name' | head -1; fi
+}
+ram() {         # RSS (with shared Qt), own (only this process) and PSS
+    sleep 3
+    local p; p=$(ours | head -1)
+    [ -n "$p" ] || { echo "the desktop is not running"; return 1; }
+    awk '/^Rss:/{r=$2} /^Pss:/{s=$2} /^Private_(Clean|Dirty):/{u+=$2}
+         END { printf "RAM: qs RSS %d MB · own %d MB · PSS %d MB\n", r/1024, u/1024, s/1024 }' "/proc/$p/smaps_rollup"
+}
+later() { setsid -f bash -c "sleep $SECONDS_OPEN; $1" >/dev/null 2>&1 < /dev/null; }   # later "command" → after a minute
+
+case "$1" in
+    bar)    ensure; ram ;;
+    panel)  [ -n "$2" ] || { sed -n '4,6p' "$0"; exit 1; }
+            ensure; m=$(monitor "$3")
+            qs -p "$Q" ipc call "bar-$m" open "$2" >/dev/null; ram
+            later "qs -p '$Q' ipc call 'bar-$m' close"; echo "the panel closes by itself in $SECONDS_OPEN s" ;;
+    menu)   setsid -f "$P/scripts/wabi-menu" >/dev/null 2>&1 < /dev/null; later "pkill -x rofi"; echo "it closes by itself in $SECONDS_OPEN s" ;;
+    ram)    ram ;;
+    close)  p=$(ours); [ -n "$p" ] && kill $p; pkill -x rofi 2>/dev/null; true ;;
+    *)      sed -n '3,9p' "$0" ;;
+esac

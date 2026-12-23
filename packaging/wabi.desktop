@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Wabi
+Comment=wabisabi-shell: Hyprland with the Wabi desktop
+Exec=/usr/bin/wabi-launch
+Type=Application
+DesktopNames=Hyprland

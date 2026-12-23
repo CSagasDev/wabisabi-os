@@ -1,0 +1,14 @@
+#!/bin/bash
+# Wabi · sample notifications to test the Quickshell desktop inside Omarchy (there the system notification
+# receiver is Omarchy's). In Wabi the desktop itself receives the real ones.
+# Usage: wabi-notifications add APP TITLE TEXT   (a title starting with "!" = critical notification)
+#        wabi-notifications clear | dnd true|false
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+Q=(qs -p "$P/config/quickshell/shell.qml" ipc call notifications)
+pgrep -x qs >/dev/null || { echo "$(t notifications.not_running)"; exit 1; }
+case "$1" in
+    add)   "${Q[@]}" add "$2" "$3" "$4" ;;
+    clear) "${Q[@]}" clear ;;
+    dnd)   "${Q[@]}" doNotDisturb "${2:-true}" ;;
+    *)     sed -n '4,5p' "$0" ;;
+esac

@@ -1,0 +1,20 @@
+# testing/installer: free space next to a pretend Windows, encrypted, Spanish (Guatemala). The password is a fake one.
+language = "es_GT.UTF-8"
+keyboard = "la-latin1"
+
+[disk]
+mode = "free-space"
+disk = "/dev/vda"
+
+[user]
+name = "tester"
+password = "1"
+encrypt = true
+
+[system]
+timezone = "America/Guatemala"
+hostname = "wabi"
+
+[software]
+browsers = []
+hibernate = false

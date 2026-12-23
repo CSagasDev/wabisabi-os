@@ -1,0 +1,19 @@
+#!/bin/bash
+# Wabi · Settings ▸ Workspaces: how many fixed workspaces there are in total (the bar shows them).
+# Which ones go on each display: Settings ▸ Displays ▸ <display> ▸ Workspaces.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+current=$(setting workspaces 9)
+options=()
+for n in $(seq 1 10); do
+    text="󰍺   $(t "workspaces.count_$([ "$n" -gt 1 ] && echo many || echo one)" "$n")"; [ "$n" = "$current" ] && text="$text   ● $(t common.current)"; options+=("$text")
+done
+options+=("󰍹   $(t workspaces.split)  ›")
+i=$(printf '%s\n' "${options[@]}" | rofi -dmenu -no-custom -i -format i "${KEYS_LIST[@]}" -selected-row $((current - 1)) \
+    -theme "$THEMES/list.rasi" -mesg "$(heading "$(t workspaces.title)"; dim_line "$(t workspaces.hint)")")
+back_on_escape $?
+[ -z "$i" ] && exit 0
+[ "$i" = 10 ] && exec "$P/scripts/wabi-displays"
+n=$((i + 1))
+"$P/scripts/wabi-set" workspaces "$n" >/dev/null
+"$P/scripts/wabi-displays" apply >/dev/null 2>&1                            # drops rules for workspaces that no longer exist
+notify "$(t workspaces.title)" "$(t workspaces.now "$n")"

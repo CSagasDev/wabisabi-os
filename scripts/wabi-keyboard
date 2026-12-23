@@ -1,0 +1,13 @@
+#!/bin/bash
+# Wabi · the keyboard layout: saves it in wabi.conf (xkb_layout= and xkb_variant=, which config/hypr/hyprland.lua
+# reads) and makes Hyprland take it. In the test mode it is only saved (Hyprland there is Omarchy's).
+# Usage: wabi-keyboard LAYOUT [VARIANT]        e.g.: wabi-keyboard latam · wabi-keyboard us intl
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+[ -n "$1" ] || { sed -n '4p' "$0"; exit 1; }
+mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+for kv in "xkb_layout=$1" "xkb_variant=${2:-}"; do
+    k=${kv%%=*}
+    tmp=$(mktemp "$CONF.XXXXXX")
+    awk -v k="$k" -v line="$kv" -F= '$1 == k { if (!done) print line; done = 1; next } { print } END { if (!done) print line }' "$CONF" > "$tmp" && mv "$tmp" "$CONF"
+done
+if in_test; then notify "$(t test.title)" "$(t keyboard.test_saved "$1${2:+ ($2)}")"; else hyprctl reload >/dev/null 2>&1; fi

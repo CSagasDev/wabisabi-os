@@ -1,0 +1,22 @@
+[Default Applications]
+inode/directory=wabifiles.desktop
+image/jpeg=wabiview.desktop
+image/png=wabiview.desktop
+image/webp=wabiview.desktop
+image/gif=wabiview.desktop
+image/svg+xml=wabiview.desktop
+image/bmp=wabiview.desktop
+text/plain=wabitext.desktop
+text/markdown=wabitext.desktop
+text/x-log=wabitext.desktop
+application/json=wabitext.desktop
+application/x-shellscript=wabitext.desktop
+application/toml=wabitext.desktop
+application/xml=wabitext.desktop
+text/css=wabitext.desktop
+text/csv=wabitext.desktop
+video/mp4=mpv.desktop
+video/x-matroska=mpv.desktop
+video/webm=mpv.desktop
+video/quicktime=mpv.desktop
+video/x-msvideo=mpv.desktop

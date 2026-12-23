@@ -1,0 +1,7 @@
+# WabiSabi OS · what comes from the CachyOS repo (it goes after Arch's: it replaces no package of Arch).
+cachyos-keyring cachyos-mirrorlist cachyos-v3-mirrorlist cachyos-v4-mirrorlist
+# the kernel, in the version for this processor (v4, v3 or the general one)
+linux-cachyos
+# the boot: Limine learns by itself of every kernel and every snapshot; yay for the AUR
+limine limine-mkinitcpio-hook limine-snapper-sync yay
+# linux-cachyos-eac   # pending: a second entry for Fortnite (it needs Secure Boot and TPM 2.0)

@@ -1,0 +1,27 @@
+# WabiSabi OS · what the USB brings: just enough to start, connect and run the installer (the rest is downloaded while installing)
+base
+linux
+linux-firmware
+amd-ucode
+intel-ucode
+mkinitcpio
+mkinitcpio-archiso
+# network
+networkmanager
+wireless-regdb
+reflector
+# disks: partitions, encryption, btrfs, and shrinking or reading Windows
+arch-install-scripts
+btrfs-progs
+chntpw
+cryptsetup
+dosfstools
+e2fsprogs
+efibootmgr
+gptfdisk
+ntfsprogs
+parted
+# big letters in the console, and an editor just in case
+terminus-font
+nano
+sudo

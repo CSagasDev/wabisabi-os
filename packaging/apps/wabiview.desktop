@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Images
+Name[es]=Imágenes
+Comment=See and edit pictures
+Comment[es]=Ver y editar imágenes
+Exec=wabiview %f
+Icon=image-x-generic
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/webp;image/gif;image/svg+xml;image/bmp;
+Terminal=false

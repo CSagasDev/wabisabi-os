@@ -1,0 +1,55 @@
+#!/bin/bash
+# Wabi · low battery warning: at 15 % and 5 % (only while discharging). Runs in the background.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+[ -z "$bat" ] && exit 0          # desktop PC: nothing to watch
+
+# wabi-battery status → text for the bar tooltip
+if [ "$1" = "status" ]; then
+    info=$(upower -i "$(upower -e | grep -m1 BAT)" 2>/dev/null)
+    duration() {   # "44.8 minutes" / "3.2 hours" → "45 min" / "3 h 12 min"
+        local m; m=$(echo "$info" | awk -F': *' -v k="$1" '$1 ~ k {split($2,a," "); m=(a[2] ~ /hour/) ? a[1]*60 : a[1]; print int(m+0.5)}')
+        [ "${m:-0}" -ge 60 ] && t battery.duration_h_min $((m / 60)) $((m % 60)) || { [ "${m:-0}" -gt 0 ] && t battery.duration_min "$m"; }
+    }
+    case "$(cat "$bat/status")" in
+        Charging)    d=$(duration "time to full");  if [ -n "$d" ]; then t battery.charging_eta "$d"; else t battery.charging; fi ;;
+        Discharging) d=$(duration "time to empty"); if [ -n "$d" ]; then t battery.discharging_eta "$d"; else t battery.discharging; fi ;;
+        Full)        t battery.full ;;
+        *)           t battery.plugged ;;
+    esac
+    echo
+    exit 0
+fi
+
+# wabi-battery panel → JSON for the battery panel
+if [ "$1" = "panel" ]; then
+    info=$(upower -i "$(upower -e | grep -m1 BAT)" 2>/dev/null)
+    health=$(awk -F': *' '/energy-full:/{f=$2+0} /energy-full-design:/{d=$2+0} END{if (d>0) printf "%d", f*100/d}' <<<"$info")
+    jq -nc --argjson percent "$(cat "$bat/capacity")" --arg text "$("$0" status)" --arg health "${health:-?}" \
+        --arg profile "$(powerprofilesctl get 2>/dev/null)" '{percent: $percent, text: $text, health: $health, profile: $profile}'
+    exit 0
+fi
+
+# wabi-battery profile power-saver|balanced|performance → power mode
+if [ "$1" = "profile" ]; then
+    if in_test; then notify "$(t test.title)" "$(t battery.test_profile "$2")"; exit 0; fi
+    powerprofilesctl set "$2"
+    exit 0
+fi
+
+warned=""
+while true; do
+    level=$(cat "$bat/capacity"); state=$(cat "$bat/status")
+    if [ "$state" = "Discharging" ]; then
+        if (( level <= 5 )) && [ "$warned" != "5" ]; then
+            notify-send -a Wabi -u critical "$(t battery.warn_title "$level")" "$(t battery.warn_critical)"
+            warned=5
+        elif (( level <= 15 )) && [ -z "$warned" ]; then
+            notify-send -a Wabi -u normal "$(t battery.warn_title "$level")" "$(t battery.warn_low)"
+            warned=15
+        fi
+    else
+        warned=""                # charging: the warning is reset
+    fi
+    sleep 60
+done

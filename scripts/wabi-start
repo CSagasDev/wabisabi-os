@@ -1,0 +1,12 @@
+#!/bin/bash
+# Wabi · start the real Wabi session from a text terminal: Ctrl+Alt+F2, log in, and run this. Nothing of the system or
+# of Omarchy changes: it is Hyprland with Wabi's configuration (config/hypr/hyprland.lua, WABI_SESSION=real), and Wabi's
+# own files are the project's config/wabi (the same the test box uses). Apps keep their ~/.config.
+# Leaving Wabi (Power ▸ Log out) comes back to this terminal; Ctrl+Alt+F1 goes back to Omarchy's login.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+if [ -n "$WAYLAND_DISPLAY" ]; then echo "$(t start.inside)"; exit 1; fi
+# another Hyprland of this user (Omarchy): both would want the same notifications, tray and portals on the shared D-Bus
+if pgrep -u "$USER" -x Hyprland >/dev/null || pgrep -u "$USER" -x hyprland >/dev/null; then echo "$(t start.other_open)"; exit 1; fi
+# while developing (a git checkout) the settings are the project's, the same the test box uses
+[ -d "$P/.git" ] && export WABI_CONFIG="$P/config/wabi"
+exec "$P/scripts/wabi-launch"

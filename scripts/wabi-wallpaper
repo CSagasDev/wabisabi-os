@@ -1,0 +1,28 @@
+#!/bin/bash
+# Wabi · sets a wallpaper and repaints everything with its colors (matugen).
+# Usage: wabi-wallpaper [image]   (no image: the last one chosen; if none, the default)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+ensure_user_files
+# one that was chosen stays through the updates; who never chose any gets the one of the new version
+if [ -n "$1" ]; then touch "$WABI_STATE/wallpaper-chosen"
+elif [ ! -f "$WABI_STATE/wallpaper-chosen" ] && ! in_test; then set -- "$(factory_wallpaper)"; fi
+F="${1:-$(readlink -f "$WABI_STATE/current-wallpaper" 2>/dev/null)}"
+[ -f "$F" ] || F="$(factory_wallpaper)"
+
+# the picture itself: only in Wabi. In test mode (inside Omarchy) the wallpaper on screen is Omarchy's and is not
+# touched: only the colors change, so the test desktop can be seen with them.
+if ! in_test; then
+    for _ in $(seq 20); do awww query >/dev/null 2>&1 && break; sleep 0.2; done      # the wallpaper daemon ready
+    awww img "$F" --transition-type fade --transition-duration 0.8
+fi
+ln -sf "$F" "$WABI_STATE/current-wallpaper"   # the lock screen and the desktop use the wallpaper in use
+# the desktop shows it in several places (services/Wallpaper.qml): it is told it changed
+pgrep -x qs >/dev/null && qs -p "$P/config/quickshell/shell.qml" ipc call wallpaper changed >/dev/null 2>&1
+matugen image "$F" -m dark -t "$(color_scheme)" --source-color-index 0 -c "$(matugen_config)" -q
+fill_prompt
+in_test || "$P/scripts/wabi-boot-theme" make >/dev/null 2>&1 &      # the boot menu, with the same look
+
+# reload Hyprland (border colors) ONLY inside Wabi, never in another desktop (nor in the test mode: that is Omarchy's)
+if ! in_test && [ -f /etc/wabi-release ]; then
+    hyprctl reload >/dev/null 2>&1
+fi

@@ -1,0 +1,49 @@
+# WabiSabi OS · the menu of the USB: the factory's wallpaper blurred, its color and Wabi's letters (made like the boot menu
+# of the installed system: scripts/wabi-boot-theme)
+desktop-image: "wallpaper.jpg"
+desktop-image-scale-method: "crop"
+desktop-color: "#091614"
+title-text: ""
+terminal-font: "AdwaitaMono Nerd Font Regular 18"
+
++ label {
+    left = 0
+    top = 24%
+    width = 100%
+    align = "center"
+    text = "WabiSabi OS"
+    font = "AdwaitaMono Nerd Font Bold 44"
+    color = "#00dec9"
+}
++ label {
+    left = 0
+    top = 24%+64
+    width = 100%
+    align = "center"
+    text = "la belleza en lo simple"
+    font = "AdwaitaMono Nerd Font Regular 18"
+    color = "#bbcac6"
+}
++ boot_menu {
+    left = 50%-260
+    top = 48%
+    width = 520
+    height = 220
+    item_font = "AdwaitaMono Nerd Font Regular 26"
+    item_color = "#dbe5df"
+    selected_item_color = "#003731"
+    item_height = 40
+    item_padding = 8
+    item_spacing = 50
+    selected_item_pixmap_style = "sel_*.png"
+    scrollbar = false
+}
++ label {
+    left = 0
+    top = 100%-60
+    width = 100%
+    align = "center"
+    text = "%WABI_VERSION%"
+    font = "AdwaitaMono Nerd Font Regular 18"
+    color = "#bbcac6"
+}

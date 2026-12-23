@@ -1,0 +1,104 @@
+/* Wabi · launcher: search box on top with the theme color, list below. */
+configuration {
+    modi: "drun,window,run";
+    show-icons: true;
+    icon-theme: "Yaru";
+    drun-display-format: "{name}";
+    font: "AdwaitaMono Nerd Font 10";
+}
+
+@import "colors.rasi"
+
+window {
+    width: 540px;
+    border: 1px;
+    border-color: @primary;
+    border-radius: 12px;
+    background-color: @surface;
+}
+
+mainbox {
+    orientation: vertical;
+    children: [ inputbar, mode-switcher, listview ];
+    spacing: 12px;
+    padding: 18px;
+    background-color: transparent;
+}
+
+inputbar {
+    children: [ prompt, entry ];
+    background-color: @primary;
+    text-color: @on-primary;
+    border-radius: 8px;
+    padding: 10px 14px;
+    spacing: 10px;
+}
+
+prompt, entry {
+    background-color: transparent;
+    text-color: @on-primary;
+}
+
+entry {
+    placeholder-color: @primary-container;
+}
+
+mode-switcher {
+    spacing: 8px;
+    background-color: transparent;
+}
+
+button {
+    padding: 5px;
+    border-radius: 8px;
+    background-color: @container;
+    text-color: @text-dim;
+}
+
+button selected {
+    background-color: @container-high;
+    text-color: @primary;
+}
+
+listview {
+    lines: 7;
+    spacing: 4px;
+    border: 0;              /* rofi draws a dotted line above the list */
+    scrollbar: false;       /* and a little blue bar on the right */
+    background-color: transparent;
+}
+
+element {
+    padding: 6px 10px;
+    spacing: 10px;
+    border: 0 0 2px 0;
+    border-color: @container;
+    border-radius: 8px;
+    background-color: @container;
+    text-color: @text;
+}
+
+/* all the same: rofi brings its own light backgrounds for these states */
+element normal.normal, element alternate.normal, element normal.active, element alternate.active,
+element normal.urgent, element alternate.urgent {
+    background-color: @container;
+    text-color: @text;
+}
+
+/* the chosen one: same background, text and "smile" below in the theme color, like the bar */
+element selected.normal, element selected.active, element selected.urgent {
+    background-color: @container;
+    border-color: @primary;
+    text-color: @primary;
+}
+
+element-icon {
+    size: 22px;
+    background-color: transparent;
+}
+
+element-text {
+    background-color: transparent;
+    text-color: inherit;
+    vertical-align: 0.5;
+}

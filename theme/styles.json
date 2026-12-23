@@ -1,0 +1,6 @@
+{
+  "_about": "Wabi · the styles of FORM: each one is laid over theme/defaults.json (colors aside, which come from the wallpaper or a palette). The factory brings only the base one: the others are for each person to make. Chosen with style= in theme.json.",
+  "cristal": {
+    "_label": "cristal"
+  }
+}

@@ -1,0 +1,26 @@
+# Simulated desktop PC: Intel + NVIDIA RTX 3060, no Windows, a SATA SSD with old data.
+cpu = "intel"
+cpu_name = "Intel Core i5-12400"
+wifi = false
+bluetooth = true
+laptop = false
+ram_mib = 32768
+uefi = true
+
+[[gpus]]
+vendor = "10de"
+device = "2503"
+
+[[disks]]
+path = "/dev/sda"
+model = "Samsung SSD 870"
+gib = 465
+table = "gpt"
+
+  [[disks.partitions]]
+  path = "/dev/sda1"
+  start_mib = 1
+  mib = 476000
+  fstype = "ext4"
+  label = "old-data"
+  gpt_type = "0fc63daf-8483-4772-8e79-3d69d8477de4"

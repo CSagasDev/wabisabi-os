@@ -1,0 +1,8 @@
+[Unit]
+Description=Wabi: the boot menu follows the wallpaper of %i
+
+[Path]
+PathChanged=/home/%i/.local/state/wabi/boot/colors
+
+[Install]
+WantedBy=multi-user.target

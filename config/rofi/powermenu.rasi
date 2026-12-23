@@ -1,0 +1,15 @@
+/* Wabi · farewell card (power menu). */
+@import "card.rasi"
+
+window {
+    width: 940px;
+}
+
+listview {
+    lines: 1;
+    columns: 6;
+}
+
+element {
+    padding: 12px 4px;
+}

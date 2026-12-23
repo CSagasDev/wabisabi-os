@@ -1,0 +1,22 @@
+#!/bin/bash
+# Wabi · shortcut sheet (Super+K), built from the same file that creates the shortcuts.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# the Quickshell desktop running: the shortcut sheet is the Hub ▸ Settings ▸ Keyboard (every shortcut, and each one can be changed there); if not, rofi below
+if pgrep -x qs >/dev/null && "$P/scripts/wabi-hub" keyboard >/dev/null 2>&1; then exit 0; fi
+DATA="$(user_file shortcuts.tsv)"
+
+mod="Super"; in_test && mod="Alt"
+
+lines=()
+while IFS='|' read -r keys description _ _; do
+    [[ "$keys" =~ ^[[:space:]]*# ]] && continue
+    [ -z "$description" ] && continue
+    keys=$(echo "$keys" | sed "s/MOD/$mod/; s/ *$//; s/RETURN/Enter/; s/SPACE/$(t shortcuts.key_space)/; s/SHIFT/Shift/; s/CTRL/Ctrl/; s/XF86Audio/$(t shortcuts.key_audio) /; s/XF86Calculator/$(t shortcuts.key_calculator)/; s/XF86MonBrightness/$(t shortcuts.key_brightness) /; s/Print/$(t shortcuts.key_print)/")
+    description=$(t "$(echo "$description" | sed 's/^ *//; s/ *$//')")
+    lines+=("$(printf '%-24s %s' "$keys" "$description")")
+done < "$DATA"
+
+note=""; in_test && note="$(t shortcuts.test_note)"
+printf '%s\n' "${lines[@]}" | rofi -dmenu -no-custom -i "${KEYS_LIST[@]}" -theme "$THEMES/list.rasi" \
+    -mesg "$(heading "$(t shortcuts.title)"; [ -n "$note" ] && dim_line "$note")" >/dev/null
+back_on_escape $?

@@ -1,0 +1,23 @@
+#!/bin/bash
+# Wabi · update everything: system and Wabi (pacman), AUR (yay) and Flatpak.
+# Wabi comes from its store, [wabi] in /etc/pacman.conf. Without it, whoever works on Wabi gets it from their clone:
+# what is new in GitHub, built and installed.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+if [ "$1" != "--inside" ]; then exec foot -T "Wabi · $(t update.title)" "$0" --inside; fi
+cmd="sudo pacman -Syu"
+clone="${WABI_CLONE:-$HOME/Projects/wabisabi-os}"
+if ! grep -q '^\[wabi\]' /etc/pacman.conf 2>/dev/null; then
+    if [ -d "$clone/.git" ] && [ -f "$clone/packaging/PKGBUILD" ]; then
+        cmd="$cmd && git -C '$clone' pull --ff-only && (cd '$clone/packaging' && makepkg -sif)"
+    else
+        echo "  $(t update.no_repo)"; echo
+    fi
+fi
+command -v yay >/dev/null && cmd="$cmd && yay -Sua"
+command -v flatpak >/dev/null && cmd="$cmd && flatpak update -y"
+if in_test; then
+    echo; echo "  $(t install.test_notice)"; echo "  $cmd"; echo
+else
+    eval "$cmd"
+fi
+read -rsn1 -p "  $(t install.done)"

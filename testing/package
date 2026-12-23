@@ -1,0 +1,54 @@
+#!/bin/bash
+# Wabi · builds the package for the store in a clean virtual machine: only Arch and what the recipe asks for, so nothing of
+# the computer it is made on (folders, list of programs) ends up inside. It takes the last commit, not what is unsaved.
+# Usage: testing/package      → packaging/wabisabi-shell-VERSION-x86_64.pkg.tar.zst (log in ~/VMs/wabi/package/build.log)
+# Needs testing/vm create (Arch's ISO).
+set -e
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+ARCH="$HOME/VMs/wabi/archlinux-x86_64.iso"
+D="$HOME/VMs/wabi/package"
+PORT=8127
+mkdir -p "$D/boot" "$D/web"; rm -f "$D/web"/*
+git -C "$P" bundle create -q "$D/web/wabi.bundle" HEAD
+cat > "$D/web/auto.sh" <<AUTO
+#!/bin/bash
+exec > >(tee /dev/ttyS0) 2>&1
+U=http://10.0.2.2:$PORT
+until curl -sf -o /dev/null \$U/auto.sh; do sleep 1; done
+timeout 60 systemctl start --wait reflector 2>/dev/null
+systemctl start pacman-init
+mkfs.ext4 -q /dev/vda && mount /dev/vda /mnt &&
+pacstrap -K /mnt base-devel git rust qt6-base qt6-declarative &&
+curl -sf -o /mnt/wabi.bundle \$U/wabi.bundle && useradd -R /mnt -m builder && install -d -o 1000 -g 1000 /mnt/build &&
+arch-chroot -u builder /mnt bash -c 'export HOME=/home/builder PACKAGER="WabiSabi OS"; git clone -q /wabi.bundle /build/wabisabi-os && cd /build/wabisabi-os/packaging && makepkg --nodeps' &&
+cd /mnt/build/wabisabi-os/packaging && for f in *.pkg.tar.zst; do curl -sf -T "\$f" "\$U/\$f" || exit 1; done && echo "PACKAGE-DONE 0"
+sync; poweroff
+AUTO
+cat > "$D/receive.py" <<'PY'
+import http.server, os, re, sys
+web, out, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a): super().__init__(*a, directory=web)
+    def log_message(self, *a): pass
+    def do_PUT(self):                   # only our package is accepted
+        name = self.path[1:]
+        if not re.fullmatch(r"wabisabi-shell-[0-9.]+-[0-9]+-x86_64\.pkg\.tar\.zst", name): self.send_error(403); return
+        data = self.rfile.read(int(self.headers["Content-Length"]))
+        with open(os.path.join(out, name), "wb") as f: f.write(data)
+        self.send_response(201); self.end_headers()
+http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+PY
+[ -f "$D/boot/arch/boot/x86_64/vmlinuz-linux" ] || bsdtar -xf "$ARCH" -C "$D/boot" arch/boot/x86_64/vmlinuz-linux arch/boot/x86_64/initramfs-linux.img
+uuid=$(bsdtar -tf "$ARCH" | sed -n 's|^boot/\(.*\)\.uuid$|\1|p')
+qemu-img create -q -f qcow2 "$D/work.qcow2" 20G
+cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$D/VARS.fd"
+python3 -I "$D/receive.py" "$D/web" "$P/packaging" $PORT & web=$!
+trap 'kill $web 2>/dev/null; rm -f "$D/work.qcow2"' EXIT
+qemu-system-x86_64 -enable-kvm -cpu host -smp "$(nproc)" -m 4G -machine q35 \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$D/VARS.fd" \
+    -nic user,model=virtio-net-pci -drive file="$D/work.qcow2",if=virtio,cache=unsafe -cdrom "$ARCH" \
+    -kernel "$D/boot/arch/boot/x86_64/vmlinuz-linux" -initrd "$D/boot/arch/boot/x86_64/initramfs-linux.img" \
+    -append "archisobasedir=arch archisosearchuuid=$uuid console=tty0 script=http://10.0.2.2:$PORT/auto.sh" \
+    -display none -serial "file:$D/build.log"
+tr -d '\r' < "$D/build.log" | grep -aq 'PACKAGE-DONE 0' || { echo "it did not finish: $D/build.log"; exit 1; }
+ls -lh "$P"/packaging/wabisabi-shell-*.pkg.tar.zst

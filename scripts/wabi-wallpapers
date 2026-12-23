@@ -1,0 +1,22 @@
+#!/bin/bash
+# Wabi · wallpaper picker: the desktop's carousel, or (without the desktop) a rofi grid of thumbnails; once you choose, everything takes its colors.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# the Quickshell desktop running: the menu, stretched into the carousel (Launcher.qml); if not, the rofi grid below
+if pgrep -x qs >/dev/null && qs -p "$P/config/quickshell/shell.qml" ipc call launcher wallpapers >/dev/null 2>&1; then exit 0; fi
+FOLDERS=("$P/wallpapers" "$HOME/Pictures/wallpapers" "$HOME/Imágenes/Fondos" "$HOME/Pictures/Wallpapers")
+
+images=()
+for d in "${FOLDERS[@]}"; do
+    [ -d "$d" ] || continue
+    while IFS= read -r f; do images+=("$f"); done < <(find "$d" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
+done
+[ ${#images[@]} -eq 0 ] && { notify "$(t wallpapers.title)" "$(t wallpapers.none "${FOLDERS[*]}")"; exit 0; }
+
+chosen=$(for f in "${images[@]}"; do printf '%s\0icon\x1f%s\n' "$(basename "$f")" "$f"; done |
+    rofi -dmenu -no-custom -i -show-icons -format i "${KEYS_GRID[@]}" -theme "$THEMES/wallpapers.rasi" \
+        -mesg "$(heading "$(t wallpapers.title)"; dim_line "$(t wallpapers.hint)")")
+code=$?; back_on_escape $code
+[ -z "$chosen" ] && exit 0
+
+"$P/scripts/wabi-wallpaper" "${images[$chosen]}"
+notify "$(t wallpapers.notify_title)" "$(t wallpapers.notify_done "$(basename "${images[$chosen]}")")"

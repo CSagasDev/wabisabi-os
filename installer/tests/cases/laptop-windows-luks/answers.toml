@@ -1,0 +1,27 @@
+# Case 1: laptop with Windows, shrink Windows, LUKS, hibernation, Spanish (Guatemala).
+# The password is a fake one for tests.
+language = "es_GT.UTF-8"
+keyboard = "la-latin1"
+
+[network]
+wifi_ssid = "Casa"
+
+[disk]
+mode = "shrink"
+disk = "/dev/nvme0n1"
+partition = "/dev/nvme0n1p3"
+size_gib = 120
+
+[user]
+name = "maria"
+password = "contrasena-de-prueba"
+no_password_login = false
+encrypt = true
+
+[system]
+timezone = "America/Guatemala"
+hostname = "wabi"
+
+[software]
+browsers = ["brave", "firefox"]
+hibernate = true

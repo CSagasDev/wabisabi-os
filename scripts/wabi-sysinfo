@@ -1,0 +1,14 @@
+#!/bin/bash
+# Wabi · the computer in one JSON line, for the Hub ▸ System page (Sabi will take it over).
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+mem=$(awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "%d %d", (t-a)/1024, t/1024}' /proc/meminfo)
+disk=$(df -BG --output=used,size / | awk 'NR==2{gsub("G",""); print $1, $2}')
+jq -nc --arg host "$(cat /etc/hostname 2>/dev/null || uname -n)" --arg kernel "$(uname -r)" \
+    --arg uptime "$(cut -d. -f1 /proc/uptime)" \
+    --arg cpu "$(awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo)" \
+    --arg memUsed "${mem% *}" --arg memTotal "${mem#* }" --arg diskUsed "${disk% *}" --arg diskTotal "${disk#* }" \
+    --arg hypr "$(hyprctl version -j 2>/dev/null | jq -r '.tag // .version // ""' 2>/dev/null)" \
+    --arg qs "$(qs --version 2>/dev/null | awk '{print $2; exit}')" \
+    --arg wabi "$(wabi_version)" --arg meaning "$(wabi_meaning)" --arg os "$([ -f /etc/wabi-release ] && echo "WabiSabi OS" || echo wabisabi-shell)" \
+    '{host:$host, kernel:$kernel, uptime:($uptime|tonumber), cpu:$cpu, memUsed:($memUsed|tonumber), memTotal:($memTotal|tonumber),
+      diskUsed:($diskUsed|tonumber), diskTotal:($diskTotal|tonumber), hyprland:$hypr, quickshell:$qs, wabi:$wabi, meaning:$meaning, os:$os}'

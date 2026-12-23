@@ -1,0 +1,39 @@
+#!/bin/bash
+# WabiSabi OS · puts a package in the store: signs it, adds it to the list and uploads everything. From then on, Update offers it.
+# The store is a release of github.com/CSagasDev/wabisabi-packages, always the same one; its files are what pacman reads.
+# Usage: packaging/publish [PACKAGE]      (without it, the one of this version in packaging/, made by testing/package)
+# Needs the signing key in $WABI_KEYS (~/.local/share/wabisabi-keys) and gh signed in as the owner of the store.
+set -e
+P="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+store=CSagasDev/wabisabi-packages; release=x86_64
+keys="${WABI_KEYS:-$HOME/.local/share/wabisabi-keys}"
+pkg="${1:-$(ls -t "$P"/packaging/wabisabi-shell-"$(tr -d '[:space:]' < "$P/VERSION")"-*.pkg.tar.zst | head -1)}"
+[ -f "$pkg" ] || { echo "No package: testing/package"; exit 1; }
+[ -d "$keys" ] || { echo "No signing key in $keys"; exit 1; }
+t=$(mktemp -d); trap 'GNUPGHOME="$keys" gpgconf --kill gpg-agent; rm -rf "${t:?}"' EXIT
+name=$(basename "$pkg")
+# built on somebody's computer: their folders and their programs would be inside, for everyone to see
+mkdir "$t/look"; bsdtar -xf "$pkg" -C "$t/look"
+if grep -q '^builddir = /home/' "$t/look/.BUILDINFO" || grep -rqaF "$HOME" "$t/look"; then
+    echo "$name carries folders of this computer: build it with testing/package"; exit 1
+fi
+gh release view "$release" -R "$store" >/dev/null 2>&1 ||
+    gh release create "$release" -R "$store" --title "Packages (x86_64)" --notes "What pacman reads. How to use it: the README of this repository."
+if gh release view "$release" -R "$store" --json assets --jq '.assets[].name' | grep -qx "$name"; then
+    echo "$name is already in the store: a new one needs a new number (packaging/version fix)"; exit 1
+fi
+cp "$pkg" "$t/$name"
+GNUPGHOME="$keys" gpg --batch --quiet --detach-sign --output "$t/$name.sig" "$t/$name"
+gpg --dearmor < "$P/packaging/keyring/wabisabi.gpg" > "$t/public.gpg"
+gpgv -q --keyring "$t/public.gpg" "$t/$name.sig" "$t/$name" 2>/dev/null ||
+    { echo "The signature does not match packaging/keyring"; exit 1; }
+# the list: the one in the store, plus this package
+mkdir "$t/list"
+gh release download "$release" -R "$store" -p wabi.db -p wabi.files -D "$t/list" 2>/dev/null || true
+for l in db files; do [ -f "$t/list/wabi.$l" ] && mv "$t/list/wabi.$l" "$t/list/wabi.$l.tar.gz"; done
+repo-add -q "$t/list/wabi.db.tar.gz" "$t/$name"
+for l in db files; do rm -f "$t/list/wabi.$l"; mv "$t/list/wabi.$l.tar.gz" "$t/list/wabi.$l"; done
+# the package first and the list last, so the list never names something that is not there yet
+gh release upload "$release" -R "$store" "$t/$name" "$t/$name.sig"
+gh release upload "$release" -R "$store" --clobber "$t/list/wabi.files" "$t/list/wabi.db"
+echo "In the store: $name"

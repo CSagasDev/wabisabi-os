@@ -1,0 +1,8 @@
+#!/bin/bash
+# Wabi · open the Hub, or close it if it is open. Optional: a side (personal · system) or a page (theme, glass, datetime…).
+# Usage: wabi-hub [page] [menu]          (menu: opened from the menu, so Esc goes back to it)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+Q=(qs -p "$P/config/quickshell/shell.qml" ipc call hub)
+pgrep -x qs >/dev/null || { notify "$(t hub.not_running)"; exit 1; }
+if [ "$2" = menu ]; then "${Q[@]}" openFromMenu "$1"
+elif [ -n "$1" ]; then "${Q[@]}" open "$1"; else "${Q[@]}" toggle; fi

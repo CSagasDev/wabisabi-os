@@ -1,0 +1,22 @@
+# Case 2: desktop PC without Windows, whole disk, no encryption, English (US), sign in without a password.
+confirm = true
+language = "en_US.UTF-8"
+keyboard = "us"
+
+[disk]
+mode = "whole-disk"
+disk = "/dev/sda"
+
+[user]
+name = "alex"
+password = "test-password-123"
+no_password_login = true
+encrypt = false
+
+[system]
+timezone = "America/New_York"
+hostname = "wabi"
+
+[software]
+browsers = ["firefox", "chrome"]
+hibernate = false

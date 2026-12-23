@@ -1,0 +1,75 @@
+#!/bin/bash
+# Wabi · read and change the shared theme. The user's theme.json only keeps what changed; the rest comes from the
+# factory (theme/defaults.json) and the colors from matugen. The desktop and the open apps watch the file, so a change
+# shows at once. Keys are paths with dots, like in defaults.json.
+# Usage: wabi-theme get KEY                    → its value now (the user's, or the factory one)
+#        wabi-theme set KEY VALUE              → VALUE is JSON: 0.7 · true · "bottom" (a bare word counts as text)
+#        wabi-theme reset [KEY]                → back to the factory value (without KEY: the whole theme)
+#        wabi-theme show                       → the user's file
+#        set style NAME                        → the style of FORM (theme/styles.json; the base one is cristal)
+#        set colorStrength vivid|soft          → how strong the colors taken from the wallpaper are
+#        set palette wallpaper|NAME            → the colors (theme/palettes.json; "wallpaper" = matugen from the wallpaper)
+# The general controls of Settings: set surfaces.opacity V and set surfaces.blur true|false write the four elements
+# (bar, panels, notifications, widgets); each one can then be changed alone: set surfaces.bar.opacity 0.4
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+DEFAULTS="$P/theme/defaults.json"
+USER_THEME="$WABI_CONFIG/theme.json"     # WABI_CONFIG comes from wabi-common
+ELEMENTS=(bar panels notifications widgets)
+
+path() { jq -cn --arg k "$1" '$k | split(".")'; }     # "bar.position" → ["bar","position"]
+ensure() { [ -s "$USER_THEME" ] || { mkdir -p "$(dirname "$USER_THEME")"; echo '{}' > "$USER_THEME"; }; }
+write() {        # write JQ_FILTER [args…] → applies it to the user's file, atomically (the desktop never reads half a file)
+    local tmp; ensure; tmp=$(mktemp "$USER_THEME.XXXXXX")
+    if jq "$@" "$USER_THEME" > "$tmp"; then mv "$tmp" "$USER_THEME"; else rm -f "$tmp"; return 1; fi
+}
+as_json() { jq -cn "$1" 2>/dev/null || jq -cn --arg v "$1" '$v'; }    # 0.7 / true / "x" as they are; a bare word as text
+
+case "$1" in
+    get)
+        [ -n "$2" ] || { sed -n '5,8p' "$0"; exit 1; }
+        ensure
+        jq -cn --argjson p "$(path "$2")" --slurpfile u "$USER_THEME" --slurpfile d "$DEFAULTS" '
+            ($d[0] | getpath($p)) as $f | ($u[0] | getpath($p)) as $m
+            | if ($f | type) == "object" and ($m | type) == "object" then $f * $m elif $m == null then $f else $m end' ;;
+    set)
+        [ -n "$2" ] && [ -n "$3" ] || { sed -n '5,8p' "$0"; exit 1; }
+        v=$(as_json "$3")
+        case "$2" in
+            surfaces.opacity|surfaces.blur)
+                field=${2#surfaces.}
+                for e in "${ELEMENTS[@]}"; do write --arg e "$e" --arg f "$field" --argjson v "$v" '.surfaces[$e][$f] = $v' || exit 1; done ;;
+            *)  write --argjson p "$(path "$2")" --argjson v "$v" 'setpath($p; $v)' || exit 1 ;;
+        esac
+        # the prompt is also the terminal's: the starship file matugen generated gets the symbol
+        [ "$2" = prompt.symbol ] && fill_prompt
+        # softer or stronger colors: the wallpaper's again, for everything
+        [ "$2" = colorStrength ] && { "$P/scripts/wabi-wallpaper" >/dev/null 2>&1 & }
+        # a palette also paints the apps (terminal, GTK, Qt, Hyprland's borders…): matugen from its primary color, or from
+        # the wallpaper again when it goes back to "wallpaper"
+        if [ "$2" = palette ]; then
+            name=$(jq -r . <<< "$v")
+            if [ "$name" = wallpaper ]; then
+                "$P/scripts/wabi-wallpaper" >/dev/null 2>&1 &
+            else
+                seed=$(jq -r --arg n "$name" '.[$n].colors.primary // empty' "$P/theme/palettes.json")
+                # every template except the desktop's colors.scss: that one keeps the wallpaper's (the Hub shows them as
+                # "from the wallpaper"); the desktop takes the palette's own colors from palettes.json
+                apps_cfg="${XDG_RUNTIME_DIR:-/tmp}/wabi-matugen-apps.toml"
+                awk '/^\[templates\./ { skip = ($0 == "[templates.quickshell]") } !skip' "$(matugen_config)" > "$apps_cfg"
+                [ -n "$seed" ] && { matugen color hex "$seed" -m dark -c "$apps_cfg" -q >/dev/null 2>&1; fill_prompt; } &
+            fi
+        fi
+        # a style is a whole look: the user's own form and see-through (from before) would hide it, so they go; after
+        # choosing, each thing can be changed again on top of the style. The style can change the blur (Hyprland's).
+        if [ "$2" = style ]; then
+            write 'del(.surfaces, .shape, .shades) | if .measures then .measures |= del(.radiusControl, .radiusCard, .radiusPanel, .islandRadius, .ringWidth, .borderWidth) else . end'
+            in_test || hyprctl reload >/dev/null 2>&1
+        fi
+        # the blur and the windows are Hyprland's: it takes them when it reads its config again
+        # (not in test mode: there it is Omarchy's Hyprland)
+        if { [[ "$2" == surfaces.* && "$2" == *[bB]lur* ]] || [[ "$2" == windows.* ]]; } && ! in_test; then hyprctl reload >/dev/null 2>&1; fi ;;
+    reset)
+        if [ -n "$2" ]; then write --argjson p "$(path "$2")" 'delpaths([$p])'; else ensure; echo '{}' > "$USER_THEME"; fi ;;
+    show) ensure; jq . "$USER_THEME" ;;
+    *) sed -n '5,8p' "$0"; exit 1 ;;
+esac

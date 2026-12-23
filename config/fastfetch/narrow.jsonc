@@ -1,0 +1,10 @@
+{
+  "logo": { "type": "none" },
+  "display": { "separator": "  " },
+  "modules": [
+    { "type": "command", "key": "󰣇", "keyColor": "cyan", "text": "echo 'Wabi v1'" },
+    { "type": "kernel", "key": "󰌽", "keyColor": "cyan" },
+    { "type": "memory", "key": "󰑭", "keyColor": "cyan" },
+    { "type": "disk", "key": "󰋊", "keyColor": "cyan", "folders": "/" }
+  ]
+}

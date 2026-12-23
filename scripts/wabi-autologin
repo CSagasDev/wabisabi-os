@@ -1,0 +1,55 @@
+#!/bin/bash
+# Wabi · enter straight at power on, like Omarchy: greetd starts Wabi with the user, and Wabi opens LOCKED (its lock
+# asks for the password), whether the disk is encrypted or not. Leaving Wabi shows a simple text login to come back.
+# Usage: wabi-autologin on | off | status        (on and off need root: sudo, or pkexec from the Hub)
+# It writes /etc/greetd/config.toml; one that was there and is not Wabi's is kept as config.toml.before-wabi and
+# comes back with "off". Never inside the test box (it would replace the real login of the laptop).
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+CONF=/etc/greetd/config.toml
+BACKUP=/etc/greetd/config.toml.before-wabi
+MARK="# written by wabi-autologin"
+
+case "$1" in
+    status) grep -qF "$MARK" "$CONF" 2>/dev/null && systemctl is-enabled -q greetd 2>/dev/null && echo on || echo off; exit 0 ;;
+    on|off) ;;
+    *) sed -n '4p' "$0"; exit 1 ;;
+esac
+if in_test || [ -n "$WABI_TEST" ]; then echo "$(t autologin.not_test)"; exit 1; fi
+# another system's login (Omarchy's) is never replaced: that computer enters its own way
+if [ "$1" = on ] && grep -qi omarchy "$CONF" 2>/dev/null && ! grep -qF "$MARK" "$CONF"; then echo "$(t autologin.other_system)"; exit 1; fi
+[ "$(id -u)" = 0 ] || { echo "$(t autologin.needs_root "$1")"; exit 1; }
+
+if [ "$1" = on ]; then
+    user="${SUDO_USER:-}"
+    [ -n "$user" ] || { [ -n "$PKEXEC_UID" ] && user=$(id -nu "$PKEXEC_UID"); }
+    [ -n "$user" ] && [ "$user" != root ] || { echo "$(t autologin.who)"; exit 1; }
+    launch=$(command -v wabi-launch || echo "$P/scripts/wabi-launch")
+    # the text login after leaving: greetd's own (agreety) or tuigreet
+    if command -v agreety >/dev/null; then greeter="agreety --cmd $launch"
+    elif command -v tuigreet >/dev/null; then greeter="tuigreet --cmd $launch"
+    else echo "$(t autologin.no_greeter)"; exit 1; fi
+    mkdir -p /etc/greetd
+    if [ -f "$CONF" ] && ! grep -qF "$MARK" "$CONF" && [ ! -f "$BACKUP" ]; then cp "$CONF" "$BACKUP"; echo "$(t autologin.kept "$BACKUP")"; fi
+    cat > "$CONF" <<CONF
+$MARK
+[terminal]
+vt = 1
+
+# after leaving Wabi: a simple text login to come back
+[default_session]
+command = "$greeter"
+user = "greeter"
+
+# at power on: Wabi with this user, opened locked
+[initial_session]
+command = "$launch --autologin"
+user = "$user"
+CONF
+    if ! systemctl enable greetd.service 2>/dev/null; then
+        echo "$(t autologin.other_manager)"; exit 1
+    fi
+    echo "$(t autologin.done_on)"
+else
+    if [ -f "$BACKUP" ]; then mv "$BACKUP" "$CONF"; echo "$(t autologin.restored)"
+    elif grep -qF "$MARK" "$CONF" 2>/dev/null; then rm -f "$CONF"; systemctl disable greetd.service 2>/dev/null; echo "$(t autologin.done_off)"; fi
+fi

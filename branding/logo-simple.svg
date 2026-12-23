@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<g fill="none" stroke="COLOR" stroke-width="18">
+  <path d="M159.75,49.86 A78,78 0 0 0 83.12,23.85"/>
+  <path d="M70.15,27.94 A78,78 0 0 0 22.30,93.20"/>
+  <path d="M22.30,106.80 A78,78 0 0 0 70.15,172.06"/>
+  <path d="M83.12,176.15 A78,78 0 0 0 159.75,150.14"/>
+</g>
+<path d="M84,62 L92,62 L98,68 L98,124 L134,124 L140,130 L140,138 L84,138 Z" fill="COLOR" transform="translate(-6,0) scale(1.06)"/>
+</svg>

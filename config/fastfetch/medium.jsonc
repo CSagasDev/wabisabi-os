@@ -1,0 +1,19 @@
+{
+  "logo": { "type": "file", "source": "@WABI_ROOT@/config/fastfetch/logo.txt", "color": { "1": "cyan", "2": "yellow" }, "position": "top", "padding": { "top": 1, "left": 2 } },
+  "display": { "separator": "  " },
+  "modules": [
+    { "type": "custom", "format": "\u001b[90m@fetch.hdr_hardware@" },
+    { "type": "host",     "key": "├ 󰌢 @fetch.pc@", "keyColor": "green" },
+    { "type": "cpu",      "key": "├ 󰻠 @fetch.cpu@", "keyColor": "green" },
+    { "type": "memory",   "key": "├ 󰑭 @fetch.ram@", "keyColor": "green" },
+    { "type": "disk",     "key": "├ 󰋊 @fetch.disk@", "keyColor": "green", "folders": "/" },
+    "break",
+    { "type": "custom", "format": "\u001b[90m@fetch.hdr_system@" },
+    { "type": "command",  "key": "├ 󰣇 @fetch.os@", "keyColor": "blue", "text": "echo '@fetch.os_text@'" },
+    { "type": "kernel",   "key": "├ 󰌽 @fetch.kernel@", "keyColor": "blue" },
+    "break",
+    { "type": "custom", "format": "\u001b[90m@fetch.hdr_time@" },
+    "break",
+    { "type": "colors", "symbol": "circle" }
+  ]
+}

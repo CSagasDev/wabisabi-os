@@ -1,0 +1,26 @@
+#!/bin/bash
+# Wabi · wifi icon and text for the bar: one line at the start and another every time something changes.
+# Usage: wabi-bar wifi      (used by the Quickshell desktop: services/Network.qml)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+
+emit() { jq -nc --arg icon "$1" --arg text "$2" '{icon: $icon, text: $text}'; }
+
+wifi() {        # icon by signal strength + text for the tooltip
+    if nmcli -t -f TYPE,STATE dev 2>/dev/null | grep -q '^ethernet:connected'; then emit "󰈀" "$(t bar.wired)"; return; fi
+    if [ "$(nmcli radio wifi 2>/dev/null)" != enabled ]; then emit "󰤮" "$(t bar.wifi_off)"; return; fi
+    local line signal name i="󰤟"
+    line=$(nmcli -t -f IN-USE,SIGNAL,SSID dev wifi list --rescan no 2>/dev/null | grep '^\*' | head -1)
+    [ -z "$line" ] && { emit "󰤯" "$(t bar.no_connection)"; return; }
+    signal=$(cut -d: -f2 <<<"$line"); name=$(cut -d: -f3- <<<"$line")
+    (( signal >= 30 )) && i="󰤢"; (( signal >= 55 )) && i="󰤥"; (( signal >= 80 )) && i="󰤨"
+    emit "$i" "$(t bar.signal "$name" "$signal")"
+}
+
+# gathers bursts of events into a single read
+debounce() { while read -r _; do while read -r -t "$2" _; do :; done; "$1"; done; }
+
+case "$1" in
+    wifi)
+        wifi
+        { nmcli monitor 2>/dev/null & while sleep 30; do echo tick; done; } | debounce wifi 0.5 ;;
+esac

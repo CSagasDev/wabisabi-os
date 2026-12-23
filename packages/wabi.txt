@@ -1,0 +1,3 @@
+# WabiSabi OS · our own
+wabisabi-shell
+wabi-installer          # only on the USB

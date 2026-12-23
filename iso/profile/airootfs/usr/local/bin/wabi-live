@@ -1,0 +1,20 @@
+#!/bin/bash
+# Wabi · what the USB does when it starts: big letters, everything ready, and the installer. When it ends, this ends and
+# systemd starts it again, so closing the installer by mistake loses nothing.
+rows=$(cut -d, -f2 /sys/class/graphics/fb0/virtual_size 2>/dev/null)
+if [ "${rows:-0}" -ge 1400 ]; then setfont ter-v32n; elif [ "${rows:-0}" -ge 1000 ]; then setfont ter-v24n; else setfont ter-v18n; fi 2>/dev/null
+clear
+echo "  WabiSabi OS · preparando el instalador… / getting the installer ready…"
+systemctl start pacman-init.service
+# our package, in a folder that can be written (repo-add makes its index there)
+mkdir -p /run/wabi/repo && cp -u /usr/share/wabi/repo/*.pkg.tar.zst /run/wabi/repo/
+cd /run/wabi || exit
+/usr/local/bin/wabi-installer --real --out /run/wabi/plan-guardado.sh
+result=$?
+echo
+if [ "$result" = 0 ] && [ -f /run/wabi/install.log ]; then
+    read -rp "  Enter: reiniciar / restart " && systemctl reboot
+else
+    read -rp "  Enter: volver al instalador / back to the installer · t: terminal " what
+    [ "$what" = t ] && exec bash
+fi

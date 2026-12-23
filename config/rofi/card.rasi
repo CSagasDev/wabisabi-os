@@ -1,0 +1,66 @@
+/* Wabi · common base of the cards (welcome, power menu, wifi...). */
+configuration {
+    font: "AdwaitaMono Nerd Font 10";
+}
+
+@import "colors.rasi"
+
+window {
+    border: 1px;
+    border-color: @primary;
+    border-radius: 12px;
+    background-color: @surface;
+}
+
+mainbox {
+    children: [ message, listview ];
+    padding: 26px 32px;
+    spacing: 18px;
+    background-color: transparent;
+}
+
+message {
+    background-color: transparent;
+    border: 0;
+}
+
+textbox {
+    background-color: transparent;
+    text-color: @text;
+    markup: true;
+}
+
+listview {
+    fixed-height: true;
+    spacing: 10px;
+    background-color: transparent;
+    scrollbar: false;
+}
+
+element {
+    children: [ element-text ];
+    padding: 10px 14px;
+    border: 0 0 2px 0;
+    border-color: @container;
+    border-radius: 8px;
+    background-color: @container;
+    text-color: @text;
+}
+
+element normal.normal, element alternate.normal, element normal.active, element alternate.active,
+element normal.urgent, element alternate.urgent {
+    background-color: @container;
+    text-color: @text;
+}
+
+element selected.normal, element selected.active, element selected.urgent {
+    background-color: @container;
+    border-color: @primary;
+    text-color: @primary;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    background-color: transparent;
+    text-color: inherit;
+}

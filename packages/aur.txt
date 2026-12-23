@@ -1,0 +1,2 @@
+# WabiSabi OS · browsers: brave-bin comes from the CachyOS repo and firefox from Arch's; google-chrome is only in the AUR (yay)
+google-chrome

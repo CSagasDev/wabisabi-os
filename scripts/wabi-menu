@@ -1,0 +1,63 @@
+#!/bin/bash
+# Wabi · rofi menu, built from config/wabi/menu.tsv.
+# Usage: wabi-menu [submenu] [row]
+# Keys: Enter or → opens; ← or Esc goes back; a click outside closes.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# the Quickshell desktop running: its window (config/quickshell/Launcher.qml); if not, rofi below
+# with a row it always opens (landing on it); without one, the same key again closes it
+if pgrep -x qs >/dev/null; then
+    if [ -n "${2:-}" ]; then qs -p "$P/config/quickshell/shell.qml" ipc call launcher menuAt "${1:-}" "$2" >/dev/null 2>&1 && exit 0
+    else qs -p "$P/config/quickshell/shell.qml" ipc call launcher menu "${1:-}" >/dev/null 2>&1 && exit 0; fi
+fi
+DATA="$(user_file menu.tsv)"
+where="${1:-}"
+row="${2:-0}"
+
+# parent: the menu that has the option ">$where"; parent_row: its position in that menu
+parent=""; parent_row=0
+if [ -n "$where" ]; then
+    declare -A count=()
+    while IFS='|' read -r place icon label action; do
+        [[ "$place" =~ ^[[:space:]]*# ]] && continue
+        [ -z "$label" ] && continue
+        if [ "$action" = ">$where" ]; then parent="$place"; parent_row="${count[_$place]:-0}"; break; fi
+        count[_$place]=$(( ${count[_$place]:-0} + 1 ))
+    done < "$DATA"
+fi
+go_up() { exec "$0" "$parent" "$parent_row"; }
+
+entries=()
+actions=()
+while IFS='|' read -r place icon label action; do
+    [[ "$place" =~ ^[[:space:]]*# ]] && continue
+    [ -z "$label" ] && continue
+    [ "$(echo $action)" = "---" ] && continue          # a line between groups: only the QML menu draws it
+    [ "$place" != "$where" ] && continue
+    # ">Sub" = submenu; "+command" = opens a screen with more options: both get a ›
+    if [[ "$action" == ">"?* || "$action" == "+"* ]]; then entries+=("$icon   $(t "$label")  ›"); else entries+=("$icon   $(t "$label")"); fi
+    actions+=("$action")
+done < "$DATA"
+
+[ -n "$where" ] && { entries+=("󰁍   $(t menu.back)"); actions+=(">"); }
+
+menu_title="Wabi"; [ -n "$where" ] && menu_title="$(t "menu.$where")"
+chosen=$(printf '%s\n' "${entries[@]}" | rofi -dmenu -no-custom -i -format i -selected-row "$row" \
+    "${KEYS_LIST[@]}" \
+    -theme "$THEMES/list.rasi" -mesg "$(heading "$menu_title")")
+code=$?
+if [ "$code" = 11 ] || [ "$code" = 12 ]; then   # ← or Esc: back to the previous menu
+    [ -n "$where" ] && go_up
+    [ "$code" = 12 ] && exit 0                    # Esc in the main one: close
+    exec "$0" "" "${chosen:-0}"                   # ← in the main one: stay
+fi
+[ -z "$chosen" ] && exit 0
+
+action="${actions[$chosen]}"
+action="${action#+}"            # "+command": it runs the same, the + was only for the arrow
+case "$action" in
+    ">")  go_up ;;                              # back: to the previous menu
+    ">"*) exec "$0" "${action#>}" ;;            # open submenu
+    *)    # the option knows which menu to go back to with ← or Esc
+          ( export WABI_BACK=1 WABI_BACK_WHERE="$where" WABI_BACK_ROW="$chosen"
+            eval "${action//\$P/$P}" ) & ;;
+esac

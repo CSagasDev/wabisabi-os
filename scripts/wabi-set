@@ -1,0 +1,13 @@
+#!/bin/bash
+# Wabi · saves a preference in wabi.conf (the other programs read it).
+# Usage: wabi-set <key> <value>      e.g.: wabi-set lock no-password
+# Keys: language=es|en · lock=password|no-password|none · clock=24h|12h · week_start=monday…sunday
+#       workspaces=1…10 · cursor=<name>
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+key="$1"; value="$2"
+[ -z "$key" ] && { cat "$CONF"; exit 0; }
+if grep -q "^$key=" "$CONF"; then sed -i "s|^$key=.*|$key=$value|" "$CONF"; else echo "$key=$value" >> "$CONF"; fi
+# the old Spanish key (during the transition) must not come back and shadow the new one
+[ -n "${_LEGACY_KEY[$key]:-}" ] && sed -i "/^${_LEGACY_KEY[$key]}=/d" "$CONF"
+exit 0

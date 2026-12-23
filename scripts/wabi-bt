@@ -1,0 +1,103 @@
+#!/bin/bash
+# Wabi · data and actions for the Bluetooth panel (Quickshell desktop). Everything happens inside the panel:
+# messages go to its status line, with no windows or notifications.
+# Usage: wabi-bt listen            → JSON of the state, and another line every time something changes (BlueZ signals)
+#        wabi-bt status            → JSON of the state once
+#        wabi-bt toggle MAC        → connects or disconnects a paired device
+#        wabi-bt pair MAC          → pairs a new one (from "Nearby"), marks it trusted and connects it
+#        wabi-bt forget MAC        → unpairs it (the panel asks for confirmation)
+#        wabi-bt scan              → looks for nearby devices for 20 s
+#        wabi-bt enable|disable    → the computer's Bluetooth
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+
+icon() {
+    case "$1" in
+        audio-headset|audio-headphones) echo "󰋋" ;;
+        audio-card|audio-speakers)      echo "󰓃" ;;
+        input-keyboard)                 echo "󰌌" ;;
+        input-mouse)                    echo "󰍽" ;;
+        input-gaming)                   echo "󰊴" ;;
+        phone)                          echo "󰏲" ;;
+        computer)                       echo "󰟀" ;;
+        *)                              echo "󰂯" ;;
+    esac
+}
+
+row() {    # row MAC NAME INFO → JSON object
+    local connected=false battery
+    grep -q 'Connected: yes' <<<"$3" && connected=true
+    battery=$(sed -n 's/.*Battery Percentage: .*(\([0-9]*\)).*/\1/p' <<<"$3")
+    jq -nc --arg m "$1" --arg n "$2" --arg i "$(icon "$(sed -n 's/.*Icon: //p' <<<"$3")")" --argjson c "$connected" --arg b "$battery" \
+        '{mac: $m, name: $n, icon: $i, connected: $c, battery: $b}'
+}
+
+status() {
+    local show enabled=false scanning=false mac name paired nearby="" mine="" n=0
+    show=$(timeout 2 bluetoothctl show 2>/dev/null)
+    grep -q 'Powered: yes' <<<"$show" && enabled=true
+    grep -q 'Discovering: yes' <<<"$show" && scanning=true
+    paired=$(timeout 2 bluetoothctl devices Paired 2>/dev/null)
+    while read -r _ mac name; do
+        [ -z "$mac" ] && continue
+        mine+="$(row "$mac" "$name" "$(timeout 2 bluetoothctl info "$mac" 2>/dev/null)")"$'\n'
+    done <<<"$paired"
+    # nearby: the ones the scan found, unpaired and with a real name (not "AA-BB-…"), at most 6
+    while read -r _ mac name; do
+        [ -z "$mac" ] && continue
+        grep -qF "$mac" <<<"$paired" && continue
+        [[ "$name" =~ ^([0-9A-F]{2}-){5}[0-9A-F]{2}$ ]] && continue
+        nearby+="$(row "$mac" "$name" "$(timeout 2 bluetoothctl info "$mac" 2>/dev/null)")"$'\n'
+        (( ++n >= 6 )) && break
+    done < <(timeout 2 bluetoothctl devices 2>/dev/null)
+    jq -nc --argjson e "$enabled" --argjson s "$scanning" \
+        --argjson d "$(jq -s -c . <<<"$mine")" --argjson c "$(jq -s -c . <<<"$nearby")" '
+        ($d | map(select(.connected)) | first) as $con
+        | {enabled: $e, scanning: $s, connected: ($con != null), battery: ($con.battery // ""), devices: $d, nearby: $c}'
+}
+
+msg() { echo "$1"; }      # the panel that called shows it in its status line
+fold() { :; }
+name_of() { timeout 2 bluetoothctl info "$1" 2>/dev/null | sed -n 's/^\s*Name: //p' | head -1; }
+
+case "$1" in
+    status) status ;;
+    listen)
+        status
+        # every BlueZ signal (connect, battery, scan…) → read again; gathers bursts of signals
+        dbus-monitor --system "type='signal',sender='org.bluez'" 2>/dev/null | while read -r _; do
+            while read -r -t 0.8 _; do :; done
+            status
+        done ;;
+    toggle)
+        n=$(name_of "$2")
+        if in_test; then msg "$(t bt.test_toggle "$n")"; exit 0; fi
+        if timeout 2 bluetoothctl info "$2" | grep -q 'Connected: yes'; then
+            msg "$(t bt.disconnecting "$n")"; bluetoothctl disconnect "$2" >/dev/null 2>&1 && msg "$(t bt.disconnected "$n")"
+        else
+            msg "$(t bt.connecting "$n")"
+            bluetoothctl connect "$2" >/dev/null 2>&1 && msg "$(t bt.connected "$n")" || msg "$(t bt.connect_failed "$n")"
+        fi
+        fold ;;
+    pair)
+        n=$(name_of "$2")
+        if in_test; then msg "$(t bt.test_pair "$n")"; exit 0; fi
+        msg "$(t bt.pairing "$n")"
+        if timeout 30 bluetoothctl pair "$2" >/dev/null 2>&1; then
+            bluetoothctl trust "$2" >/dev/null 2>&1
+            bluetoothctl connect "$2" >/dev/null 2>&1 && msg "$(t bt.paired_connected "$n")" || msg "$(t bt.paired_not_connected "$n")"
+        else
+            msg "$(t bt.pair_failed "$n")"
+        fi ;;
+    forget)
+        n=$(name_of "$2")
+        if in_test; then msg "$(t bt.test_forget "$n")"; fold; exit 0; fi
+        bluetoothctl remove "$2" >/dev/null 2>&1 && msg "$(t bt.forgotten "$n")"; fold ;;
+    scan)
+        # scanning changes nothing (it only listens), so it also works in test mode
+        msg "$(t bt.scanning)"
+        timeout 25 bluetoothctl --timeout 20 scan on >/dev/null 2>&1
+        msg "" ;;
+    enable|disable)
+        if in_test; then msg "$(t "bt.test_$1")"; exit 0; fi
+        [ "$1" = enable ] && bluetoothctl power on >/dev/null || bluetoothctl power off >/dev/null ;;
+esac

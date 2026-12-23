@@ -1,0 +1,10 @@
+/* Wabi · welcome card ("programs greet the User"). */
+@import "card.rasi"
+
+window {
+    width: 640px;
+}
+
+listview {
+    lines: 1;
+}

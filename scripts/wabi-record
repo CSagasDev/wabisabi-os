@@ -1,0 +1,64 @@
+#!/bin/bash
+# Wabi · screen recording (gpu-screen-recorder). The capture bar (Print) starts it; the red dot in the bar, or Print
+# again, stops it. While it records, $XDG_RUNTIME_DIR/wabi-recording holds "PID<tab>FILE<tab>START".
+# Usage: wabi-record start region|window|screen [mic] [sound]   → choose (a region or a window: with the mouse) and start
+#        wabi-record stop                                       → stops it and saves the video
+#        wabi-record status                                     → prints "PID<tab>FILE<tab>START" if it records (exit 1 if not)
+#        wabi-record                                            → stops it if it records; if not, records the screen
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+STATE="${XDG_RUNTIME_DIR:-/tmp}/wabi-recording"
+Q=(qs -p "$P/config/quickshell/shell.qml" ipc call recording)
+
+# recording now: the state file says so and its process is still a gpu-screen-recorder (only ours, by PID; its whole
+# command line, because /proc/PID/comm cuts the name to 15 letters)
+status() {
+    [ -f "$STATE" ] || return 1
+    local pid; pid=$(cut -f1 "$STATE")
+    [[ "$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" == "gpu-screen-recorder "* ]] && cat "$STATE" && return 0
+    rm -f "$STATE"; return 1
+}
+
+stop() {
+    local line pid file
+    line=$(status) || return 0
+    pid=$(cut -f1 <<< "$line"); file=$(cut -f2 <<< "$line")
+    kill -INT "$pid"
+    for _ in $(seq 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done     # it finishes writing the file
+    rm -f "$STATE"
+    "${Q[@]}" stopped >/dev/null 2>&1
+    notify-send -a Wabi -t 6000 -i "$file" "$(t record.title)" "$(t record.saved_at "$file")"
+}
+
+start() {
+    status >/dev/null && return 0
+    local target="${1:-screen}" mic=0 sound=0 w=() a=()
+    for x in "${@:2}"; do [ "$x" = mic ] && mic=1; [ "$x" = sound ] && sound=1; done
+    case "$target" in
+        region) local g; g=$(slurp -f "%wx%h+%x+%y") || return 0; w=(-w region -region "$g") ;;
+        window)              # a click on one of the windows you see: its rectangle
+            local ws g
+            ws=$(hyprctl -j monitors | jq -c '[.[].activeWorkspace.id]')
+            g=$(hyprctl -j clients | jq -r --argjson ws "$ws" '.[] | select(.workspace.id as $w | $ws | index($w))
+                  | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' | slurp -r -f "%wx%h+%x+%y") || return 0
+            w=(-w region -region "$g") ;;
+        *) w=(-w "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')") ;;
+    esac
+    if (( mic && sound )); then a=(-a "default_output|default_input")
+    elif (( sound )); then a=(-a default_output)
+    elif (( mic )); then a=(-a default_input); fi
+    local dir file
+    dir="$(user_dir VIDEOS Videos)/$(t record.folder)"
+    mkdir -p "$dir"
+    file="$dir/$(t record.prefix)-$(date +%F_%H-%M-%S).mp4"
+    nohup gpu-screen-recorder "${w[@]}" "${a[@]}" -f 60 -o "$file" >/dev/null 2>&1 < /dev/null &
+    local pid=$!; disown
+    printf '%s\t%s\t%s\n' "$pid" "$file" "$(date +%s)" > "$STATE"
+    "${Q[@]}" started >/dev/null 2>&1
+}
+
+case "$1" in
+    start)  shift; start "$@" ;;
+    stop)   stop ;;
+    status) status ;;
+    *)      if status >/dev/null; then stop; else start screen; fi ;;
+esac

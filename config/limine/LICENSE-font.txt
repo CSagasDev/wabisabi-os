@@ -1,0 +1,3 @@
+font.bin: Terminus Font (ter-v16b, 8x16, code page 437), Copyright (C) 2020 Dimitar Toshkov Zhekov,
+with Reserved Font Name "Terminus Font". SIL Open Font License 1.1 (https://openfontlicense.org).
+Converted to the raw format Limine reads; the letters were not changed. https://terminus-font.sourceforge.net

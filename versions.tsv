@@ -1,0 +1,12 @@
+# WabiSabi OS · the name of each version: the first two numbers, the name, what it means (es, en). The third number, the
+# fixes, has no name of its own. packaging/version reads it; the desktop shows it.
+0.1	Ensō	el círculo de un solo trazo, bello sin ser perfecto	the circle of a single stroke, beautiful without being perfect
+0.2	Komorebi	la luz del sol entre las hojas	the light of the sun through the leaves
+0.3	Ma	el espacio vacío que se deja a propósito	the empty space left on purpose
+0.4	Shibui	la belleza que no presume	the beauty that does not show off
+0.5	Hanami	salir a ver los cerezos en flor	going out to see the cherry trees in bloom
+0.6	Yūgen	lo profundo que apenas se alcanza a sentir	the depth that can barely be felt
+0.7	Kanso	la sencillez, quitar lo que sobra	simplicity, taking away what is not needed
+0.8	Fūrin	la campanita que suena con el viento	the little bell that rings with the wind
+0.9	Tsukimi	contemplar la luna	gazing at the moon
+1.0	Kintsugi	reparar lo roto con oro	mending what is broken with gold

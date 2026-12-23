@@ -1,0 +1,29 @@
+#!/bin/bash
+# Wabi · the mouse pointer.
+# Usage: wabi-cursor                 → pick one (rofi, the 4 versions of MinimalisticV3)
+#        wabi-cursor list            → the installed ones, as JSON: [{ name, dir }] (the Hub ▸ Cursor lists them)
+#        wabi-cursor set NAME [SIZE] → saves it (cursor=, cursor_size=) and puts it (not in the test: Omarchy's session)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+case "$1" in
+    list)
+        for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+            [ -d "$d" ] || continue
+            for t in "$d"/*/; do [ -d "$t/cursors" ] && echo "$(basename "$t")"; done
+        done | sort -u | jq -Rsc 'split("\n") | map(select(. != "")) | map({name: .})'
+        exit 0 ;;
+    set)
+        [ -n "$2" ] || exit 1
+        size="${3:-$(setting cursor_size 24)}"
+        "$P/scripts/wabi-set" cursor "$2" >/dev/null; "$P/scripts/wabi-set" cursor_size "$size" >/dev/null
+        if in_test; then notify "$(t test.title)" "$(t cursor.test_saved "$2")"; exit 0; fi
+        hyprctl setcursor "$2" "$size" >/dev/null
+        gsettings set org.gnome.desktop.interface cursor-theme "$2" 2>/dev/null
+        gsettings set org.gnome.desktop.interface cursor-size "$size" 2>/dev/null
+        exit 0 ;;
+esac
+options=(MinimalisticV3-Dark-Outline MinimalisticV3-Dark-Shadow MinimalisticV3-Light-Outline MinimalisticV3-Light-Shadow)
+chosen=$(printf '%s\n' "${options[@]}" | rofi -dmenu -no-custom -i "${KEYS_LIST[@]}" -theme "$THEMES/list.rasi" -mesg "$(heading "$(t cursor.title)")")
+back_on_escape $?
+[ -z "$chosen" ] && exit 0
+hyprctl setcursor "$chosen" 24 >/dev/null
+"$P/scripts/wabi-set" cursor "$chosen"

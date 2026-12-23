@@ -1,0 +1,24 @@
+#!/bin/bash
+# Wabi · locks the screen respecting what the user chose (wabi.conf):
+#   lock=password (default) · no-password · none
+# Usage: wabi-lock [password|no-password|none]   (the argument overrides the setting)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+mode="${1:-$(setting lock password)}"
+# "no password" needs its PAM file (the installer writes it); without it, the password: never a lock that cannot open
+[ "$mode" = no-password ] && [ ! -f /etc/pam.d/wabi-no-password ] && mode=password
+
+# The lock screen config comes from matugen with the texts as @TOKENS@: fill them in the user's language.
+RUN="${XDG_RUNTIME_DIR:-/tmp}/wabi"; mkdir -p "$RUN"
+CFG="$RUN/hyprlock.conf"
+SRC="$WABI_STATE/colors/hyprlock.conf"; [ -f "$SRC" ] || SRC="$P/config/hypr/hyprlock.conf"     # the wallpaper's colors, or the factory's
+sed -e "s|@PASSWORD@|$(t lock.password)|; s|@WRONG_PASSWORD@|$(t lock.wrong_password)|; s|@WABI_ROOT@|$P|g; s|@WABI_STATE@|$WABI_STATE|g" "$SRC" > "$CFG"
+
+case "$mode" in
+    none)        exit 0 ;;
+    # no password: hyprlock with a PAM service that accepts anything (Enter).
+    # That service (/etc/pam.d/wabi-no-password) ships in the package wabisabi-shell.
+    no-password) sed -i "s|^\(\s*placeholder_text = \).*|\1$(t lock.press_enter)|" "$CFG"
+                 printf '\nauth {\n    pam:module = wabi-no-password\n}\n' >> "$CFG"
+                 pidof hyprlock >/dev/null || hyprlock --config "$CFG" ;;
+    *)           pidof hyprlock >/dev/null || hyprlock --config "$CFG" ;;
+esac

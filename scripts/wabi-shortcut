@@ -1,0 +1,17 @@
+#!/bin/bash
+# Wabi · change the keys of one shortcut in config/wabi/shortcuts.tsv (the Hub ▸ Keyboard edits them there).
+# Hyprland binds every shortcut from that file, so in Wabi it reloads; in the test mode it is only saved.
+# Usage: wabi-shortcut set LINE "MOD + SHIFT + Q"     (LINE = its line number in the file)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+ensure_user_files
+FILE="$WABI_CONFIG/shortcuts.tsv"                    # the user's copy (the factory's stays as it came)
+case "$1" in
+    set)
+        line="$2"; keys="$3"
+        [[ "$line" =~ ^[0-9]+$ ]] && [ -n "$keys" ] || { sed -n '4p' "$0"; exit 1; }
+        tmp=$(mktemp "$FILE.XXXXXX")
+        # the keys column keeps its width (22), so the file stays readable
+        awk -v n="$line" -v k="$keys" 'NR == n { i = index($0, "|"); if (i) { printf "%-22s%s\n", k, substr($0, i); next } } { print }' "$FILE" > "$tmp" && mv "$tmp" "$FILE"
+        if in_test; then notify "$(t test.title)" "$(t shortcuts.test_saved "$keys")"; else hyprctl reload >/dev/null 2>&1; fi ;;
+    *) sed -n '4p' "$0"; exit 1 ;;
+esac

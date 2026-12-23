@@ -1,0 +1,98 @@
+#!/bin/bash
+# Wabi · what happens when the computer is not used (Settings ▸ Energy): lock, turn the screen off and suspend, each
+# after its minutes (0 = never), chosen apart on battery and plugged in, and for each performance profile.
+# Saved in wabi.conf: idle_<profile>_<bat|ac>_<lock|off|suspend>=MINUTES (profile: power-saver · balanced · performance).
+# hypridle gets one listener per distinct time of all of them, and each one asks "wabi-idle act SECONDS": with the
+# profile and the power source of that moment, it does what was chosen for that time. So changing the profile or
+# plugging the charger needs nothing else.
+# Usage: wabi-idle get                                  → JSON for the Hub: {active, values: {profile: {bat|ac: {…}}}}
+#        wabi-idle set PROFILE bat|ac ACTION MINUTES    → saves it and applies
+#        wabi-idle start                                → writes hypridle's file and starts it (the session's start)
+#        wabi-idle act SECONDS                          → (hypridle) does what is due now
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+PROFILES=(power-saver balanced performance)
+POWERS=(bat ac)
+ACTIONS=(lock off suspend)
+FILE="${XDG_RUNTIME_DIR:-/tmp}/wabi/hypridle.conf"
+
+# the values by default: Saving waits less, Performance more; plugged in it never suspends by itself
+default() {
+    case "$1_$2" in
+        power-saver_bat) echo "2 2 10" ;;  power-saver_ac) echo "10 10 30" ;;
+        balanced_bat)    echo "5 5 15" ;;  balanced_ac)    echo "15 15 0" ;;
+        performance_bat) echo "10 10 30" ;; performance_ac) echo "30 30 0" ;;
+    esac
+}
+value() {   # value PROFILE POWER ACTION → minutes
+    local d i=0
+    read -ra d <<< "$(default "$1" "$2")"
+    for a in "${ACTIONS[@]}"; do [ "$a" = "$3" ] && break; i=$((i + 1)); done
+    setting "idle_$1_$2_$3" "${d[$i]}"
+}
+profile() { powerprofilesctl get 2>/dev/null || echo balanced; }
+power() {   # ac when a charger (Mains) is connected
+    local s
+    for s in /sys/class/power_supply/*; do
+        [ "$(cat "$s/type" 2>/dev/null)" = Mains ] && [ "$(cat "$s/online" 2>/dev/null)" = 1 ] && { echo ac; return; }
+    done
+    echo bat
+}
+
+write() {
+    mkdir -p "$(dirname "$FILE")"
+    local times=() p w a m
+    for p in "${PROFILES[@]}"; do for w in "${POWERS[@]}"; do for a in "${ACTIONS[@]}"; do
+        m=$(value "$p" "$w" "$a"); [[ "$m" =~ ^[0-9]+$ ]] && (( m > 0 )) && times+=($((m * 60)))
+    done; done; done
+    {
+        echo "# Wabi · written by scripts/wabi-idle from wabi.conf (do not edit: Settings ▸ Energy)"
+        echo "general {"
+        echo "    lock_cmd = $P/scripts/wabi-lock"
+        echo "    before_sleep_cmd = loginctl lock-session"
+        echo "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'"
+        echo "}"
+        for s in $(printf '%s\n' "${times[@]}" | sort -nu); do
+            echo "listener {"
+            echo "    timeout = $s"
+            echo "    on-timeout = $P/scripts/wabi-idle act $s"
+            echo "    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'"
+            echo "}"
+        done
+    } > "$FILE"
+}
+
+restart() {   # hypridle again with the new file: only Wabi's (by PID), never in the test (it would dim the real laptop)
+    in_test && return
+    local pid
+    for pid in $(pgrep -x hypridle); do
+        tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$FILE" && kill "$pid"
+    done
+    setsid -f hypridle -c "$FILE" >/dev/null 2>&1 < /dev/null
+}
+
+case "$1" in
+    get)
+        out="{"
+        for p in "${PROFILES[@]}"; do
+            out+="\"$p\":{"
+            for w in "${POWERS[@]}"; do
+                out+="\"$w\":{\"lock\":$(value "$p" "$w" lock),\"off\":$(value "$p" "$w" off),\"suspend\":$(value "$p" "$w" suspend)},"
+            done
+            out="${out%,}},"
+        done
+        jq -nc --arg active "$(profile)" --arg power "$(power)" --argjson v "${out%,}}" '{active: $active, power: $power, values: $v}' ;;
+    set)
+        [[ " ${PROFILES[*]} " == *" $2 "* && " ${POWERS[*]} " == *" $3 "* && " ${ACTIONS[*]} " == *" $4 "* && "$5" =~ ^[0-9]+$ ]] || exit 1
+        "$P/scripts/wabi-set" "idle_$2_$3_$4" "$5" >/dev/null
+        write; restart
+        in_test && notify "$(t test.title)" "$(t idle.test_saved)" ;;
+    start) write; restart ;;
+    act)
+        p=$(profile); w=$(power)
+        [ "$(value "$p" "$w" lock)" -gt 0 ] && [ $(( $(value "$p" "$w" lock) * 60 )) = "$2" ] && loginctl lock-session
+        [ "$(value "$p" "$w" off)" -gt 0 ] && [ $(( $(value "$p" "$w" off) * 60 )) = "$2" ] && hyprctl dispatch 'hl.dsp.dpms({ action = "off" })' >/dev/null
+        if [ "$(value "$p" "$w" suspend)" -gt 0 ] && [ $(( $(value "$p" "$w" suspend) * 60 )) = "$2" ]; then
+            systemctl suspend-then-hibernate 2>/dev/null || systemctl suspend
+        fi ;;
+    *) sed -n '9,12p' "$0"; exit 1 ;;
+esac

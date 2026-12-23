@@ -1,0 +1,33 @@
+#!/bin/bash
+# Wabi · clipboard history (Super+V). It is saved by cliphist from the start of the session.
+# Usage: wabi-clipboard            → the desktop's menu, turned into the history (Launcher.qml); rofi without it
+#        wabi-clipboard list [N]   → the last N (100) as JSON: [{id, text, image, kind, size, dims}]; images get a small
+#                                    thumbnail in $XDG_RUNTIME_DIR (in RAM, a few KB each)
+#        wabi-clipboard copy ID    → puts it back on the clipboard
+#        wabi-clipboard delete ID  → forgets it · wabi-clipboard wipe → forgets everything
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+THUMBS="${XDG_RUNTIME_DIR:-/tmp}/wabi-clipboard"
+case "$1" in
+    list)
+        mkdir -p "$THUMBS"
+        cliphist list | head -n "${2:-100}" | while IFS=$'\t' read -r id rest; do
+            if [[ "$rest" =~ ^\[\[\ binary\ data\ (.+)\ ([a-z]+)\ ([0-9]+x[0-9]+)\ \]\]$ ]]; then
+                f="$THUMBS/$id.png"
+                [ -s "$f" ] || cliphist decode "$id" 2>/dev/null | magick - -thumbnail 320x180 "png:$f" 2>/dev/null
+                printf '%s\t%s\t%s\t%s\t%s\t\n' "$id" "$f" "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]/x/×}"
+            else
+                printf '%s\t\t\t\t\t%s\n' "$id" "$rest"
+            fi
+        done | jq -Rsc 'split("\n") | map(select(. != "") | split("\t")
+                         | {id: .[0], image: .[1], kind: .[2], size: .[3], dims: .[4], text: (.[5:] | join("\t"))})'
+        exit 0 ;;
+    copy)   [[ "$2" =~ ^[0-9]+$ ]] && cliphist decode "$2" | wl-copy; exit 0 ;;
+    delete) [[ "$2" =~ ^[0-9]+$ ]] && printf '%s\t\n' "$2" | cliphist delete && rm -f "$THUMBS/$2.png"; exit 0 ;;
+    wipe)   cliphist wipe; rm -rf "$THUMBS"; exit 0 ;;
+esac
+# the Quickshell desktop running: its menu, turned into the history; if not, rofi below
+if pgrep -x qs >/dev/null && qs -p "$P/config/quickshell/shell.qml" ipc call launcher clipboard >/dev/null 2>&1; then exit 0; fi
+chosen=$(cliphist list | rofi -dmenu -i -theme "$THEMES/list.rasi" \
+    -mesg "$(heading "$(t clipboard.title)"; dim_line "$(t clipboard.hint)")")
+[ -z "$chosen" ] && exit 0
+echo "$chosen" | cliphist decode | wl-copy

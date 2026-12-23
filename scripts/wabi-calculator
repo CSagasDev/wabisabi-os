@@ -1,0 +1,11 @@
+#!/bin/bash
+# Wabi · calculator: opens, closes or toggles the calculator panel of the desktop (IPC "calculator").
+# Used by Super+Shift+Q and the calculator key (config/wabi/shortcuts.tsv).
+# Usage: wabi-calculator [toggle|open|close]      (without argument: toggle)
+P="$(dirname "$(dirname "$(readlink -f "$0")")")"   # no wabi-common unless it fails: it would load every text for nothing
+case "${1:-toggle}" in toggle|open|close) action="${1:-toggle}" ;; *) echo "usage: wabi-calculator [toggle|open|close]"; exit 1 ;; esac
+if ! qs -p "$P/config/quickshell/shell.qml" ipc call calculator "$action" >/dev/null 2>&1; then
+    source "$P/scripts/wabi-common"
+    notify "Wabi" "$(t calculator.not_running)"
+    exit 1
+fi

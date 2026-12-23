@@ -1,0 +1,63 @@
+# Wabi · keyboard shortcuts. The Hyprland shortcuts AND the shortcut sheet (Super+K) both come from here.
+# Format:  keys | description | action | command
+#   description: a key of i18n/<language>.json (the text the sheet shows)
+#   MOD = Super in Wabi (in test mode it is ALT)
+#   actions: exec · repeat (exec that repeats while held) · close · float · split
+#            fullscreen · focus · swap · info (only shown in the sheet, creates no shortcut)
+#            keys: sends a key combination to the window with the focus, "CTRL + C ; CTRL + SHIFT + C" (after the ";",
+#            what goes to a terminal; "-" sends nothing there)
+#   $P = Wabi folder
+
+# --- apps
+MOD + RETURN          | shortcut.terminal         | exec      | foot
+MOD + SPACE           | shortcut.launcher         | exec      | $P/scripts/wabi-launcher
+MOD + M               | shortcut.menu             | exec      | $P/scripts/wabi-menu
+MOD + E               | shortcut.files            | exec      | $P/scripts/wabi-files
+MOD + B               | shortcut.browser          | exec      | $P/scripts/wabi-browser
+MOD + N               | shortcut.editor           | exec      | wabitext
+MOD + K               | shortcut.sheet            | exec      | $P/scripts/wabi-shortcuts
+MOD + SHIFT + Q       | shortcut.calculator       | exec      | $P/scripts/wabi-calculator toggle
+XF86Calculator        | shortcut.calculator       | exec      | $P/scripts/wabi-calculator toggle
+
+# --- windows
+MOD + Q               | shortcut.close            | close     |
+MOD + W               | shortcut.close            | close     |
+MOD + F               | shortcut.fullscreen       | fullscreen|
+MOD + T               | shortcut.float            | float     |
+MOD + J               | shortcut.split            | split     |
+MOD + left            | shortcut.focus_left       | focus     | left
+MOD + right           | shortcut.focus_right      | focus     | right
+MOD + up              | shortcut.focus_up         | focus     | up
+MOD + down            | shortcut.focus_down       | focus     | down
+MOD + SHIFT + left    | shortcut.move_left        | swap      | l
+MOD + SHIFT + right   | shortcut.move_right       | swap      | r
+MOD + SHIFT + up      | shortcut.move_up          | swap      | u
+MOD + SHIFT + down    | shortcut.move_down        | swap      | d
+MOD + 1…9             | shortcut.workspace        | info      |
+MOD + SHIFT + 1…9     | shortcut.move_to_workspace| info      |
+
+# --- the clipboard, the same in every app (in terminals, their own keys)
+MOD + C               | shortcut.copy             | keys      | CTRL + C ; CTRL + SHIFT + C
+MOD + V               | shortcut.paste            | keys      | CTRL + V ; CTRL + SHIFT + V
+MOD + X               | shortcut.cut              | keys      | CTRL + X ; -
+MOD + Z               | shortcut.undo             | keys      | CTRL + Z ; -
+MOD + A               | shortcut.select_all       | keys      | CTRL + A ; -
+MOD + SHIFT + V       | shortcut.clipboard        | exec      | $P/scripts/wabi-clipboard
+
+# --- system
+MOD + Escape          | shortcut.power            | exec      | $P/scripts/wabi-powermenu
+MOD + L               | shortcut.lock             | exec      | $P/scripts/wabi-lock
+MOD + CTRL + W        | shortcut.wallpaper        | exec      | $P/scripts/wabi-wallpapers
+MOD + CTRL + T        | shortcut.theme            | exec      | $P/scripts/wabi-themes
+Print                 | shortcut.capture          | exec      | $P/scripts/wabi-capture
+
+# --- special keys (the on-screen volume and brightness indicator is shown by the desktop when it sees the change)
+XF86AudioRaiseVolume  | shortcut.volume_up        | repeat    | wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
+XF86AudioLowerVolume  | shortcut.volume_down      | repeat    | wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+XF86AudioMute         | shortcut.mute             | exec      | wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+XF86AudioMicMute      | shortcut.mic_mute         | exec      | wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+XF86MonBrightnessUp   | shortcut.brightness_up    | repeat    | $P/scripts/wabi-brightness up
+XF86MonBrightnessDown | shortcut.brightness_down  | repeat    | $P/scripts/wabi-brightness down
+XF86AudioPlay         | shortcut.play_pause       | exec      | playerctl play-pause
+XF86AudioNext         | shortcut.next             | exec      | playerctl next
+XF86AudioPrev         | shortcut.previous         | exec      | playerctl previous

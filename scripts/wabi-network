@@ -1,0 +1,102 @@
+#!/bin/bash
+# Wabi · data and actions for the wifi panel (Quickshell desktop). The rofi list (wabi-wifi) stays for the keyboard.
+# Usage: wabi-network status            → JSON: hasWifi (is there a wifi card?), wired (is a cable connected?), enabled + nearby networks (the best 8, the connected one first) +
+#                                             current: the connected one {connection, ssid, dualBand, band: auto|2.4|5} or null
+#        wabi-network band CONNECTION auto|2.4|5   → saves that connection's band and reconnects
+#        wabi-network connect SSID [password] · disconnect SSID · forget SSID   (the panel asks for confirmation)
+#        wabi-network enable|disable   → the computer's wifi
+#        wabi-network scan             → asks for a new network scan (changes nothing)
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+
+# nmcli -t/-g escapes ":" and "\" with "\": they are removed to get the real name
+unescape() { sed 's/\\:/:/g; s/\\\\/\\/g'; }
+
+# bands seen for each network in this session ({"SSID": ["2.4","5"]}): the network list without a new scan sometimes
+# does not bring both (the 2.4 band's beacon comes and goes), and without remembering them the band row flickered
+SEEN="${XDG_RUNTIME_DIR:-/tmp}/wabi-bands.json"
+
+status() {
+    local enabled=false known dev connection="" band="" seen output has=false wired=false devices
+    devices=$(nmcli -t -f TYPE,STATE device 2>/dev/null)
+    grep -q '^wifi:' <<<"$devices" && has=true
+    grep -q '^ethernet:connected' <<<"$devices" && wired=true
+    seen=$(jq -c 'if type == "object" then . else {} end' "$SEEN" 2>/dev/null) || seen='{}'
+    [ -n "$seen" ] || seen='{}'
+    [ "$(nmcli radio wifi 2>/dev/null)" = enabled ] && enabled=true
+    known=$(nmcli -t -f NAME,TYPE connection show 2>/dev/null | awk -F: '$2 ~ /wireless/ {print $1}')
+    # the connection of the connected wifi (its name may not be the SSID) and its saved band: empty = automatic
+    dev=$(nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | awk -F: '$2 == "wifi" && $3 == "connected" {print $1; exit}')
+    if [ -n "$dev" ]; then
+        connection=$(nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null | unescape)
+        [ -n "$connection" ] && band=$(nmcli -g 802-11-wireless.band connection show id "$connection" 2>/dev/null)
+    fi
+    # FREQ goes before the SSID: the SSID may contain ":" and that is why it goes last
+    output=$(nmcli -t -f IN-USE,SIGNAL,SECURITY,FREQ,SSID dev wifi list --rescan no 2>/dev/null |
+    jq -R -s -c --argjson enabled "$enabled" --arg known "$known" --arg connection "$connection" --arg band "$band" \
+       --argjson seen "$seen" --argjson has "$has" --argjson wired "$wired" '
+        ($known | split("\n")) as $k
+        | [split("\n")[] | select(length > 0) | split(":")
+           | {active: (.[0] == "*"), signal: (.[1] | tonumber), secure: (.[2] != "" and .[2] != "--"),
+              mhz: (.[3] | split(" ")[0] | tonumber? // 0),
+              ssid: (.[4:] | join(":") | gsub("\\\\"; ""))}
+           | select(.ssid != "")] as $all
+        # does the connected one advertise on both bands? (same SSID seen on 2.4 and 5 GHz, now or earlier in the session)
+        | ($all | map(select(.active)) | .[0].ssid // null) as $ssid
+        | ($all | map(select(.ssid == $ssid) | .mhz)) as $f
+        | ((if $f | any(. >= 2400 and . < 2500) then ["2.4"] else [] end)
+           + (if $f | any(. >= 4900 and . < 5900) then ["5"] else [] end)
+           + (if $ssid != null then ($seen[$ssid] // []) else [] end) | unique) as $bands
+        | {connection: $connection, ssid: $ssid, bands: $bands,
+           dualBand: ($bands | length == 2),
+           band: ({"": "auto", "bg": "2.4", "a": "5"}[$band] // "auto")} as $current
+        | $all | map(del(.mhz))
+        | sort_by((if .active then 0 else 1 end), -.signal) | unique_by(.ssid) | sort_by((if .active then 0 else 1 end), -.signal)
+        | map(. + {known: (.ssid as $s | ($k | index($s)) != null),
+                   icon: (if .signal >= 80 then "󰤨" elif .signal >= 55 then "󰤥" elif .signal >= 30 then "󰤢" else "󰤟" end)})
+        | {hasWifi: $has, wired: $wired, enabled: $enabled, networks: (if $enabled then .[:8] else [] end),
+           current: (if $enabled and $ssid != null and $connection != "" then $current else null end)}')
+    echo "$output"
+    # remember the bands seen of the connected one
+    jq -c --argjson seen "$seen" 'if .current then $seen + {(.current.ssid): .current.bands} else $seen end' \
+        <<<"$output" > "$SEEN.tmp" 2>/dev/null && mv "$SEEN.tmp" "$SEEN"
+}
+
+# everything happens inside the panel: messages go to its status line, with no windows or notifications
+msg() { echo "$1"; }      # the panel that called shows it in its status line
+refresh() { :; }          # the panel reads the networks again by itself
+
+case "$1" in
+    status) status ;;
+    scan)   nmcli dev wifi rescan >/dev/null 2>&1 ;;
+    enable|disable)
+        if in_test; then msg "$(t "network.test_$1")"; exit 0; fi
+        [ "$1" = enable ] && nmcli radio wifi on || nmcli radio wifi off
+        sleep 1; refresh ;;
+    connect)        # connect SSID [password]
+        ssid="$2" password="$3"
+        if in_test; then msg "$(t network.test_connect "$ssid")"; exit 0; fi
+        msg "$(t network.connecting "$ssid")"
+        if nmcli -t -f NAME connection show | grep -qxF -- "$ssid"; then
+            nmcli connection up id "$ssid" >/dev/null 2>&1
+        elif [ -n "$password" ]; then
+            nmcli dev wifi connect "$ssid" password "$password" >/dev/null 2>&1
+        else
+            nmcli dev wifi connect "$ssid" >/dev/null 2>&1
+        fi && { msg "$(t network.connected "$ssid")"; refresh; } || msg "$(t network.connect_failed "$ssid")" ;;
+    disconnect)
+        ssid="$2"
+        if in_test; then msg "$(t network.test_disconnect "$ssid")"; exit 0; fi
+        nmcli connection down id "$ssid" >/dev/null 2>&1 && msg "$(t network.disconnected "$ssid")"; refresh ;;
+    band)           # band CONNECTION auto|2.4|5 → saved in that connection (NetworkManager uses it when connecting)
+        con="$2"
+        case "$3" in auto) b="" n="$(t network.band_auto)" ;; 2.4) b=bg n="2.4 GHz" ;; 5) b=a n="5 GHz" ;; *) msg "$(t network.band_unknown "$3")"; exit 1 ;; esac
+        if in_test; then msg "$(t network.test_band "$con" "$n")"; exit 0; fi
+        nmcli connection modify id "$con" 802-11-wireless.band "$b" >/dev/null 2>&1 || { msg "$(t network.band_failed "$con")"; exit 1; }
+        msg "$(t network.band_reconnecting "$con" "$n")"
+        nmcli connection up id "$con" >/dev/null 2>&1 && msg "$(t network.band_done "$con" "$n")" \
+            || msg "$(t network.band_reconnect_failed "$con" "$n")" ;;
+    forget)
+        ssid="$2"
+        if in_test; then msg "$(t network.test_forget "$ssid")"; exit 0; fi
+        nmcli connection delete id "$ssid" >/dev/null 2>&1 && msg "$(t network.forgotten "$ssid")"; refresh ;;
+esac

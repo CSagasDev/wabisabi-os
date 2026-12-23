@@ -1,0 +1,40 @@
+#!/bin/bash
+# Wabi · the user's wallpaper folders (wallpaper_dirs= in wabi.conf, separated by ":"). The picker shows each one as a
+# collection, besides Wabi's own and ~/Pictures/Wallpapers. Taking one off never touches its pictures.
+# Usage: wabi-wallpaper-dirs list             → one folder per line, as written (~ for the home)
+#        wabi-wallpaper-dirs add FOLDER       → adds it if it exists and has pictures; if not, prints why (exit 1)
+#        wabi-wallpaper-dirs remove FOLDER    → takes it off the list
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+IMG=( \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) )
+
+mine() { IFS=: read -ra d <<< "$(_conf_get wallpaper_dirs)"; for x in "${d[@]}"; do [ -n "$x" ] && echo "$x"; done; }
+expand() { local p="${1/#\~/$HOME}"; readlink -f "$p" 2>/dev/null || echo "$p"; }
+short() { local p; p=$(expand "$1"); [[ "$p" == "$HOME"* ]] && echo "~${p#"$HOME"}" || echo "$p"; }
+save() {        # save FOLDER… → the wallpaper_dirs= line, in its place (or at the end)
+    local v; v=$(IFS=:; echo "$*")
+    mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+    local tmp; tmp=$(mktemp "$CONF.XXXXXX")
+    awk -v v="$v" '/^wallpaper_dirs=/ { if (!done) print "wallpaper_dirs=" v; done = 1; next } { print } END { if (!done) print "wallpaper_dirs=" v }' "$CONF" > "$tmp" && mv "$tmp" "$CONF"
+}
+
+case "$1" in
+    list) mine ;;
+    add)
+        [ -n "$2" ] || { sed -n '4,6p' "$0"; exit 1; }
+        target=$(expand "$2"); shown=$(short "$2")
+        [ -d "$target" ] || { t wallpapers.dir_missing "$shown"; exit 1; }
+        [ -n "$(find "$target" -maxdepth 1 -type f "${IMG[@]}" -print -quit)" ] || { t wallpapers.dir_no_images "$shown"; exit 1; }
+        list=()
+        while IFS= read -r x; do
+            [ "$(expand "$x")" = "$target" ] && { t wallpapers.dir_already "$shown"; exit 1; }
+            list+=("$x")
+        done < <(mine)
+        [ "$target" = "$(readlink -f "$P/wallpapers")" ] && { t wallpapers.dir_already "$shown"; exit 1; }
+        save "${list[@]}" "$shown" ;;
+    remove)
+        [ -n "$2" ] || { sed -n '4,6p' "$0"; exit 1; }
+        target=$(expand "$2"); list=()
+        while IFS= read -r x; do [ "$(expand "$x")" != "$target" ] && list+=("$x"); done < <(mine)
+        save "${list[@]}" ;;
+    *) sed -n '4,6p' "$0"; exit 1 ;;
+esac

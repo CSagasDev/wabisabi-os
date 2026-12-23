@@ -1,0 +1,9 @@
+# WabiSabi OS · packages for the hardware the installer finds
+CPU Intel        → intel-ucode
+CPU AMD          → amd-ucode
+GPU NVIDIA RTX20+/GTX16 → nvidia-open-dkms nvidia-utils linux-cachyos-headers   # not tested: dkms builds the module for the CachyOS kernel
+GPU NVIDIA old   → (nouveau, already in the kernel) mesa
+GPU AMD          → mesa vulkan-radeon
+GPU Intel        → mesa vulkan-intel intel-media-driver
+Broadcom wifi    → broadcom-wl-dkms linux-cachyos-headers   # dkms builds the module; it needs the kernel's headers
+Laptop           → sof-firmware

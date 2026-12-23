@@ -1,0 +1,33 @@
+# Wabi · menu (Super+M or the logo in the bar).
+# Format:  place | icon | label | action
+#   place: empty = main menu; otherwise the id of the submenu (its title is the text menu.<id>)
+#   label: a key of i18n/<language>.json (the text the user sees)
+#   action: ">submenu" opens that submenu; otherwise it is a command ($P = Wabi folder)
+#           "+command" = opens a screen with more options (it also gets the › arrow)
+#           "---" = a line between groups, with the label as its small title (only the QML menu draws it)
+
+|󰀻|menu.apps|$P/scripts/wabi-launcher
+|󰸉|menu.wallpapers|$P/scripts/wabi-wallpapers
+|󰏘|menu.personalize|$P/scripts/wabi-hub personal menu
+|󰒓|menu.settings|$P/scripts/wabi-hub system menu
+||menu.section_software|---
+|󰏔|menu.install|>install
+|󰆴|menu.remove|$P/scripts/wabi-install remove
+|󰚰|menu.update|$P/scripts/wabi-update
+||menu.section_more|---
+|󰋗|menu.learn|>learn
+|󰐥|menu.power|$P/scripts/wabi-powermenu menu
+
+
+
+lock|󰌾|menu.lock_password|$P/scripts/wabi-set lock password
+lock|󰌿|menu.lock_no_password|$P/scripts/wabi-set lock no-password
+lock|󰍁|menu.lock_none|$P/scripts/wabi-set lock none
+
+
+install|󰣇|menu.install_official|$P/scripts/wabi-install pacman
+install|󰏓|menu.flatpak|$P/scripts/wabi-install flatpak
+install|󰏗|menu.aur|$P/scripts/wabi-install aur
+
+learn|󰌌|menu.shortcuts_keys|$P/scripts/wabi-shortcuts
+learn|󰋗|menu.welcome|$P/scripts/wabi-welcome

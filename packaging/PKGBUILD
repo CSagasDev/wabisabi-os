@@ -1,0 +1,98 @@
+# Wabi · the recipe of the wabisabi-shell package.
+# It is built from this checkout:   cd packaging && makepkg -si
+# (makepkg clones the last commit of the repo: what is not committed does not go in.)
+# The one in the store is built in a clean virtual machine (testing/package) and goes up with packaging/publish.
+#
+# Where everything goes:
+#   /usr/share/wabisabi-shell                 Wabi's own files (read only): scripts, the desktop, theme, texts, wallpapers
+#   /usr/bin/wabi-*                           the commands (links to those scripts)
+#   /usr/bin/wabifiles, wabiview, wabitext    its apps (Rust + QML)
+#   /usr/share/wayland-sessions/wabi.desktop  "Wabi" in the login screen
+# The user's own files are made the first time Wabi starts: ~/.config/wabi (settings) and ~/.local/state/wabi (colors).
+
+pkgname=wabisabi-shell
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Wabi: a desktop for Hyprland with a modern terminal look (Quickshell, and apps in Rust and QML)"
+arch=('x86_64')
+url="https://github.com/CSagasDev/wabisabi-os"
+license=('GPL-3.0-only')
+depends=(
+    # the desktop
+    'hyprland' 'quickshell' 'qt6-declarative' 'qt6-wayland' 'qt6-svg' 'greetd'
+    'xdg-desktop-portal-hyprland' 'xdg-desktop-portal-gtk' 'polkit'
+    # colors, wallpaper (and its .webp pictures), idle, lock, night light
+    'matugen' 'awww' 'hypridle' 'hyprlock' 'hyprsunset' 'qt6-imageformats'
+    # sound, network, bluetooth, power, disks, keyring
+    'pipewire' 'pipewire-pulse' 'wireplumber' 'networkmanager' 'bluez' 'bluez-utils'
+    'power-profiles-daemon' 'upower' 'brightnessctl' 'playerctl' 'udisks2' 'udiskie' 'gnome-keyring'
+    # clipboard, screenshots and recordings
+    'cliphist' 'wl-clipboard' 'hyprshot' 'grim' 'slurp' 'gpu-screen-recorder'
+    # the terminal and the prompt, the letters
+    'foot' 'starship' 'ttf-adwaitamono-nerd'
+    # what the scripts and the apps call
+    'jq' 'imagemagick' 'libnotify' 'python' 'socat' 'glib2' 'gtk3' 'xdg-utils' 'xdg-user-dirs' 'util-linux'
+)
+makedepends=('git' 'rust' 'qt6-base')
+# makepkg's LTO compiles the C++ part (cxx-qt, Qt's glue) as GCC bitcode that Rust's linker cannot join: off
+options=('!lto' '!debug')
+optdepends=(
+    'firefox: a web browser for Super+B (or any other, set as the default)'
+    'qt6ct: Qt apps in the wallpaper colors'
+    'mpv: videos'
+    'micro: a text editor in the terminal'
+    'rofi: menus when the desktop is not running'
+)
+# what it turns on when installed (bluetooth, performance profiles, network, sound): wabisabi-shell.install
+install=wabisabi-shell.install
+# this checkout. On the AUR it would be:  source=("$pkgname::git+$url.git")
+source=("$pkgname::git+file://$(realpath "$startdir/..")")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$pkgname"
+    tr -d '[:space:]' < VERSION          # packaging/version changes it
+}
+
+build() {
+    cd "$pkgname"
+    export CARGO_TARGET_DIR="$srcdir/target"     # one for the three: what they share is built once
+    for app in wabifiles wabiview wabitext; do
+        (cd "apps/$app" && cargo build --release --locked)
+    done
+}
+
+package() {
+    cd "$pkgname"
+    local share="$pkgdir/usr/share/wabisabi-shell"
+    install -d "$share"
+    cp -r scripts shared theme i18n wallpapers config "$share/"
+    install -Dm644 -t "$share" VERSION versions.tsv
+    # who the system says it is: the installer links /etc/os-release here, so an update changes the version by itself
+    local version name; version=$(tr -d '[:space:]' < VERSION); name=$(awk -F'\t' -v v="${version%.*}" '$1 == v { print $2 }' versions.tsv)
+    printf '%s\n' 'NAME="WabiSabi OS"' "PRETTY_NAME=\"WabiSabi OS $version ($name)\"" 'ID=wabisabi' 'ID_LIKE=arch' "VERSION_ID=$version" \
+        "VERSION=\"$version ($name)\"" 'ANSI_COLOR="38;2;0;222;201"' > "$share/os-release"
+    # what belongs to the developer, not to the factory: their own settings and displays, the test box's leftovers
+    rm -f "$share/config/wabi/"{wabi.conf,theme.json,displays.tsv}
+    rm -rf "$share/config/"{dconf,fcitx,pulse}
+
+    for app in wabifiles wabiview wabitext; do
+        install -Dm755 "$srcdir/target/release/$app" "$pkgdir/usr/bin/$app"
+    done
+    for s in scripts/wabi-*; do
+        ln -s "/usr/share/wabisabi-shell/$s" "$pkgdir/usr/bin/${s#scripts/}"
+    done
+    # the lock without a password (Settings ▸ Lock and password): any Enter opens it (scripts/wabi-lock)
+    install -Dm644 packaging/wabi-no-password.pam "$pkgdir/etc/pam.d/wabi-no-password"
+    # the pointer: Minimalistic V3, by SkyeO84, with permission (cursors/CREDITS.md). Its index.theme has no Inherits on
+    # purpose: Hyprland (0.57) reads the folders in alphabetical order and Adwaita, inherited, would win over it
+    install -d "$pkgdir/usr/share/icons"
+    bsdtar -xf cursors/MinimalisticV3.tar.xz -C "$pkgdir/usr/share/icons" --no-same-owner
+    install -Dm644 cursors/CREDITS.md "$pkgdir/usr/share/licenses/$pkgname/cursor-CREDITS.md"
+    install -Dm644 packaging/wabi.desktop "$pkgdir/usr/share/wayland-sessions/wabi.desktop"
+    install -Dm644 -t "$pkgdir/usr/share/applications" packaging/apps/*.desktop
+    # the key of our store: pacman-key --populate wabisabi (wabisabi-shell.install) makes the system trust it
+    install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" packaging/keyring/*
+    # the boot menu follows the wallpaper (scripts/wabi-boot-theme); the installer turns it on for its user
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" packaging/systemd/*
+}

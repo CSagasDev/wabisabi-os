@@ -1,0 +1,253 @@
+#!/usr/bin/python3
+"""Wabi · data for the agents panel of the bar (today: Claude Code).
+
+Usage: wabi-agents json [--fresh]|count|sessions
+
+- Usage limits: the same service Claude Code uses for /usage, with your session logged in
+  (~/.claude/.credentials.json). The answer is cached in ~/.cache/wabi/agents.json so it is not queried
+  all the time: 2 min normally, 1 min when the session or the week is near its limit, and it is dropped early
+  if a limit window reset after it was fetched (its numbers would be old). `--fresh` (the panel just opened)
+  skips the cache, but the server is never asked more than once every 15 s. After a failed query it waits
+  1 min before trying again and shows the last good answer meanwhile.
+- Open sessions: ~/.claude/sessions/*.json (name and state of each one).
+- Installed agents: the ones whose command exists (AGENTS). The bar shows its icon only when there is one; with
+  none, nothing is asked to any server.
+The token is never printed or saved anywhere else.
+"""
+import datetime as dt
+import json
+import os
+import shutil
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+CLAUDE = Path.home() / ".claude"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "wabi" / "agents.json"
+URL = "https://api.anthropic.com/api/oauth/usage"
+CACHE_FAIL = CACHE.with_name("agents.fail")      # its mtime = the last failed query
+CACHE_LIFE = 120          # seconds a good answer is reused
+CACHE_LIFE_NEAR = 60      # the same, when something is near its limit (levels of the bar: session 60, week 70)
+MIN_GAP = 15              # never ask the server more often than this, not even with --fresh
+FAIL_WAIT = 60            # after a failed query, wait this long before asking again
+ROOT = Path(__file__).resolve().parent.parent
+AGENTS = [("claude", "Claude Code")]         # command, name: the ones the panel knows how to show
+# where the installers leave them, besides the PATH (the desktop's may not have the user's folders)
+BIN_DIRS = [".local/bin", ".claude/local", ".local/share/mise/shims", ".npm-global/bin", ".bun/bin"]
+
+
+def language():
+    """language=xx from the user's wabi.conf, else from /etc/wabi.conf (factory); Spanish if missing."""
+    user = Path(os.environ.get("WABI_CONFIG") or Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "wabi") / "wabi.conf"
+    factory = Path(os.environ.get("WABI_FACTORY_CONF", "/etc/wabi.conf"))
+    for conf in (user, factory):
+        try:
+            for line in conf.read_text().splitlines():
+                if line.startswith("language=") and line.split("=", 1)[1].strip():
+                    return line.split("=", 1)[1].strip()
+        except Exception:
+            pass
+    return "es"
+
+
+def load_texts():
+    """i18n/es.json underneath, the chosen language on top (a missing key falls back to Spanish)."""
+    texts = {}
+    lang = language()
+    for name in ("es", lang) if lang.isalpha() and lang != "es" else ("es",):
+        try:
+            texts.update(json.loads((ROOT / "i18n" / f"{name}.json").read_text()))
+        except Exception:
+            pass
+    return texts
+
+
+TEXTS = load_texts()
+
+
+def t(key, *args):
+    s = TEXTS.get(key, key)
+    for i, a in enumerate(args):
+        s = s.replace("{%d}" % i, str(a))
+    return s
+
+
+def installed():
+    """The agents this computer has: [{"id", "name"}]."""
+    path = os.pathsep.join([os.environ.get("PATH", os.defpath)] + [str(Path.home() / d) for d in BIN_DIRS])
+    return [{"id": command, "name": name} for command, name in AGENTS if shutil.which(command, path=path)]
+
+
+def credentials():
+    try:
+        return json.loads((CLAUDE / ".credentials.json").read_text()).get("claudeAiOauth", {})
+    except Exception:
+        return {}
+
+
+def age(path):
+    """Seconds since the file was written; None if it does not exist."""
+    try:
+        return max(0.0, time.time() - path.stat().st_mtime)
+    except OSError:
+        return None
+
+
+def reset_time(value):
+    """A reset moment (epoch seconds or ISO text) as epoch seconds; None if unknown."""
+    if not value:
+        return None
+    try:
+        if str(value).isdigit():
+            return int(value) / (1000 if int(value) > 1e12 else 1)
+        return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def outdated(data, fetched_age):
+    """Did a limit window reset after this answer was fetched? Then its percentages are from the old window."""
+    fetched = time.time() - fetched_age
+    for key in ("five_hour", "seven_day"):
+        moment = reset_time((data.get(key) or {}).get("resets_at"))
+        if moment is not None and fetched < moment < time.time():
+            return True
+    return False
+
+
+def near_limit(data):
+    session = percentage((data.get("five_hour") or {}).get("utilization"))
+    week = percentage((data.get("seven_day") or {}).get("utilization"))
+    return (session or 0) >= 60 or (week or 0) >= 70
+
+
+def query(fresh=False):
+    cached, cached_age = {}, age(CACHE)
+    if cached_age is not None:
+        try:
+            cached = json.loads(CACHE.read_text())
+        except Exception:
+            cached = {}
+    if cached:
+        if cached_age < MIN_GAP:
+            return cached
+        life = CACHE_LIFE_NEAR if near_limit(cached) else CACHE_LIFE
+        if not fresh and cached_age < life and not outdated(cached, cached_age):
+            return cached
+    failed = age(CACHE_FAIL)
+    if failed is not None and failed < FAIL_WAIT:
+        return cached
+    token = credentials().get("accessToken")
+    if not token:
+        return {}
+    request = urllib.request.Request(URL, headers={
+        "Authorization": f"Bearer {token}",
+        "anthropic-beta": "oauth-2025-04-20",
+        "User-Agent": "wabi-agents",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=8) as r:
+            data = json.loads(r.read())
+    except Exception:
+        try:
+            CACHE_FAIL.parent.mkdir(parents=True, exist_ok=True)
+            CACHE_FAIL.touch()
+        except OSError:
+            pass
+        return cached
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(data))
+    CACHE_FAIL.unlink(missing_ok=True)
+    return data
+
+
+def percentage(v):
+    try:
+        return max(0.0, min(100.0, float(str(v).replace("%", ""))))
+    except Exception:
+        return None
+
+
+def time_left(reset):
+    """Time until the limit resets ("2 d 3 h", "1 h 5 min", "12 min": the texts are in i18n); "now" if it already did; "" if unknown."""
+    if not reset:
+        return ""
+    moment = reset_time(reset)
+    if moment is None:
+        return ""
+    s = int(moment - time.time())
+    if s <= 0:
+        return "now"          # a signal for the desktop, which shows its own text (agents.reset_now); not shown as is
+    d, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m = s // 60
+    return t("agents.dur_d_h", d, h) if d else (t("agents.dur_h_min", h, m) if h else t("agents.dur_min", m))
+
+
+def window(data, key):
+    v = data.get(key) or {}
+    return percentage(v.get("utilization")), time_left(v.get("resets_at"))
+
+
+def weekly_by_model(data):
+    for e in data.get("limits") or []:
+        scope = e.get("scope") or {}
+        model = scope.get("model") if isinstance(scope, dict) else None
+        kind = str(e.get("kind") or "").lower()
+        if isinstance(model, dict) and ("week" in kind or "day" in kind):
+            name = str(model.get("display_name") or model.get("id") or "").strip()
+            return name, percentage(e.get("percent")), time_left(e.get("resets_at"))
+    return "", None, ""
+
+
+def sessions():
+    rows = []
+    for f in sorted((CLAUDE / "sessions").glob("*.json")):
+        try:
+            s = json.loads(f.read_text())
+            os.kill(int(s.get("pid", 0)), 0)          # is it still alive?
+        except Exception:
+            continue
+        name = s.get("name") or Path(s.get("cwd", "")).name or ""
+        state = str(s.get("status") or "")
+        working = state.lower() in ("busy", "running", "working", "thinking")
+        rows.append((name, working))
+    return rows
+
+
+def limit(pct, reset):
+    return {"pct": int(pct or 0), "known": pct is not None, "reset": reset}
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "json"
+    if mode == "count":
+        print(len(sessions()))
+        return
+    if mode == "sessions":
+        rows = sessions()
+        if not rows:
+            print(t("agents.none_open"))
+        for name, working in rows:
+            print(f"{'●' if working else '○'}  {name or t('agents.unnamed')}  ·  {t('agents.working') if working else t('agents.waiting')}")
+        return
+    # json: everything together for the panel. The texts are built by the desktop (it knows the language).
+    agents = installed()
+    data = query(fresh="--fresh" in sys.argv[2:]) if agents else {}
+    sp, sr = window(data, "five_hour")
+    wp, wr = window(data, "seven_day")
+    mn, mp, mr = weekly_by_model(data)
+    rows = sessions() if agents else []
+    print(json.dumps({
+        "agents": agents,
+        "count": len(rows),
+        "sessions": [{"name": n, "working": w} for n, w in rows],
+        "session": limit(sp, sr),
+        "week": limit(wp, wr),
+        "model": dict(limit(mp, mr), name=mn),
+    }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,59 @@
+#!/bin/bash
+# Wabi · starts the Quickshell desktop (config/quickshell): a bar per monitor with its panels,
+# notifications and the volume and brightness indicator. If it is already running, it restarts it: one instance.
+# Usage: wabi-desktop          → Wabi's own: it also receives the system notifications
+#        wabi-desktop test     → test inside your Omarchy: the wifi, Bluetooth and power clicks only announce
+#                                    and the notifications are samples (the notification receiver is already Omarchy's)
+# Log:  qs log -p "$P/config/quickshell/shell.qml"
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+Q="$P/config/quickshell/shell.qml"
+
+if [ "$1" = test ]; then
+    export XDG_CONFIG_HOME="$P/config"   # that way the Wabi scripts know it is a test
+    export WABI_TEST=1               # that way the desktop does not take the notification receiver's place
+else
+    unset WABI_TEST
+fi
+
+# the shared theme: the module Wabi (shared/qml) and the user's theme.json, created empty so the desktop can watch it
+# from the start (a file that does not exist yet cannot be watched)
+export QML_IMPORT_PATH="$P/shared/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+theme_file="${XDG_CONFIG_HOME:-$HOME/.config}/wabi/theme.json"
+[ -f "$theme_file" ] || { mkdir -p "$(dirname "$theme_file")"; echo '{}' > "$theme_file"; }
+
+# close the one already running, by PID and only ours (never pkill -f: the pattern is also in the terminal that asks for it)
+for pid in $(pgrep -x qs); do
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$P/config/quickshell" || continue
+    kill "$pid"
+    for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+done
+
+# the listeners the desktop leaves running (wabi-bar wifi, wabi-bt listen…) do not die with it: Quickshell ignores
+# SIGPIPE and its children inherit that, so they never notice nobody reads them. Close the ones left by the previous
+# desktop, with their children (nmcli monitor, dbus-monitor), by PID and only ours.
+kill_tree() { local k; for k in $(pgrep -P "$1"); do kill_tree "$k"; done; kill "$1" 2>/dev/null; }
+for d in /proc/[0-9]*; do
+    c=$( { tr '\0' ' ' < "$d/cmdline"; } 2>/dev/null ) || continue
+    case "$c" in
+        "/bin/bash $P/scripts/wabi-bar "*|"/bin/bash $P/scripts/wabi-bt listen"*) kill_tree "${d#/proc/}" ;;
+    esac
+done
+
+# the clipboard history (cliphist): Wabi's session keeps it from its start; in the test it is started
+# here if nothing keeps it yet, so Super+V has something to show. It stays on until the session ends.
+for kind in text image; do
+    pgrep -f "^wl-paste --type $kind --watch cliphist store" >/dev/null \
+        || setsid -f wl-paste --type "$kind" --watch cliphist store >/dev/null 2>&1 < /dev/null
+done
+
+# the user's files (shortcuts, menu…) and the generated ones' folder, before the desktop reads them
+ensure_user_files
+
+# memory: Quickshell uses jemalloc, which keeps freed memory to reuse it and only returns it with activity
+# in the same zone; the memory of the threads of an already closed panel stayed there. With this it returns it in the
+# background after 2 s. Measured (test, 2026-11-26): just started 188/85 MB (RSS/own) against 266/163; after opening and
+# closing 70 panels 202/99 against 293/190. Only for qs: what the desktop launches drops it (System.run).
+# no "Config reloaded" popup on every saved file (it covers the screen while working)
+export QS_NO_RELOAD_POPUP=1
+MALLOC_CONF=background_thread:true,narenas:2,dirty_decay_ms:2000,muzzy_decay_ms:0 \
+    setsid -f qs -p "$Q" >/dev/null 2>&1 < /dev/null

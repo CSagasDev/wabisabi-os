@@ -1,0 +1,39 @@
+#!/bin/bash
+# Wabi · the wallpapers for the picker, as JSON: [{"path","name","collection","thumb","current"}].
+# Collections = the folders: $P/wallpapers and the usual ones, plus wallpaper_dirs= in wabi.conf (separated by ":").
+# Thumbnails (512 px, made once and kept in ~/.cache/wabi/thumbs) so the picker never loads whole 4K images.
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+THUMBS="${XDG_CACHE_HOME:-$HOME/.cache}/wabi/thumbs"
+mkdir -p "$THUMBS"
+current=$(readlink -f "$WABI_STATE/current-wallpaper" 2>/dev/null)
+
+folders=("$P/wallpapers" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/wallpapers" "$HOME/Imágenes/Fondos")
+IFS=: read -ra extra <<< "$(setting wallpaper_dirs "")"
+for d in "${extra[@]}"; do [ -n "$d" ] && folders+=("${d/#\~/$HOME}"); done
+
+# the name of a collection: the folder's, or its parent's when the folder has a generic name (a theme's "backgrounds")
+label_of() {
+    [ "$1" = "$(readlink -f "$P/wallpapers")" ] && { echo Wabi; return; }
+    case "$(basename "$1")" in backgrounds|wallpapers|Wallpapers|Fondos|fondos) basename "$(dirname "$1")" ;; *) basename "$1" ;; esac
+}
+thumb_of() { echo "$THUMBS/$(printf '%s' "$1:$(stat -c %Y "$1")" | md5sum | cut -c1-16).jpg"; }
+make_thumb() { [ -s "$2" ] || magick "$1[0]" -auto-orient -thumbnail '512x512>' -quality 85 "$2" 2>/dev/null; }
+export -f make_thumb
+
+list=()
+declare -A seen
+for d in "${folders[@]}"; do
+    [ -d "$d" ] || continue
+    d=$(readlink -f "$d"); [ -n "${seen[$d]}" ] && continue; seen[$d]=1
+    while IFS= read -r f; do list+=("$d"$'\t'"$f"); done < <(find "$d" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
+done
+
+# the missing thumbnails, 4 at a time
+for e in "${list[@]}"; do f=${e#*$'\t'}; printf '%s\0%s\0' "$f" "$(thumb_of "$f")"; done | xargs -0 -n2 -P4 bash -c 'make_thumb "$0" "$1"'
+
+for e in "${list[@]}"; do
+    d=${e%%$'\t'*}; f=${e#*$'\t'}
+    jq -nc --arg p "$f" --arg n "$(basename "${f%.*}")" --arg c "$(label_of "$d")" --arg t "$(thumb_of "$f")" \
+        --argjson cur "$([ "$f" = "$current" ] && echo true || echo false)" \
+        '{path: $p, name: $n, collection: $c, thumb: $t, current: $cur}'
+done | jq -sc .

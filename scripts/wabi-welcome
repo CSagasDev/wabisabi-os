@@ -1,0 +1,19 @@
+#!/bin/bash
+# Wabi · welcome (the first time you log in).
+source "$(dirname "$(readlink -f "$0")")/wabi-common"
+# the Quickshell desktop: its screen (Welcome.qml). At login it may still be starting: it is waited for, up to 15 s.
+if pgrep -x qs >/dev/null || [ "$1" = login ]; then
+    for _ in $(seq 30); do
+        qs -p "$P/config/quickshell/shell.qml" ipc call welcome open >/dev/null 2>&1 && exit 0
+        sleep 0.5
+    done
+fi
+
+msg="$(
+    title "$(t welcome.title "$USER")"
+    echo
+    dim_line "$(t welcome.text)"
+    pad
+)"
+
+printf '%s\n' "$(t welcome.start)" | rofi -dmenu -no-custom -theme "$THEMES/welcome.rasi" -mesg "$msg" >/dev/null
